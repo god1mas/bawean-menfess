@@ -334,6 +334,10 @@ runtime role and URL origin separately before release.
 
 ### Backup, failure recovery, and post-migration checks
 
+The detailed Phase 11A procedure and isolated PostgreSQL 17 restore evidence
+are in [`BACKUP_RECOVERY.md`](BACKUP_RECOVERY.md). No Production export or
+Storage restore has been performed.
+
 The Supabase Free plan does not provide automatic daily database backups.
 Before migration, obtain a separate owner decision to perform and validate a
 manual logical backup, or a new explicit acceptance of proceeding without a

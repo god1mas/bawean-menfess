@@ -1,0 +1,321 @@
+// Isolated synthetic PostgreSQL 17 backup/restore exercise. Never reads .env.local.
+// Leaves its own stopped Docker container in place; no Docker resources are deleted.
+import { spawnSync } from "node:child_process";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const container = `bawean-phase11a-${randomUUID().slice(0, 8)}`;
+const postgresImage = "postgres@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24";
+const temp = mkdtempSync(join(tmpdir(), "bawean-phase11a-"));
+const gpg = process.platform === "win32" && existsSync("C:\\Program Files\\Git\\usr\\bin\\gpg.exe")
+  ? "C:\\Program Files\\Git\\usr\\bin\\gpg.exe" : "gpg";
+const gpgHome = mkdtempSync(join(temp, "gnupg-"));
+const gpgHomeEnv = process.platform === "win32"
+  ? `/c/${gpgHome.slice(3).replaceAll("\\", "/")}` : gpgHome;
+const syntheticPassphrase = randomBytes(32).toString("hex");
+const source = "bawean_backup_source";
+const restored = "bawean_backup_restored";
+const migrations = [
+  "20261021130000_initial_schema",
+  "20261022130000_add_postgres_rate_limiting",
+  "20261027130000_add_admin_login_rate_limiting",
+  "20261028130000_add_policy_retention",
+  "20261112130000_add_menfess_photo",
+  "20261113130000_add_generated_graphics",
+];
+
+// Pass only operating-system essentials to subprocesses. Never inherit a
+// connection string, hosted-provider token, or application secret by default.
+const childEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+  /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|PROGRAMFILES|HOME|LANG)$/iu.test(key)));
+
+function run(args, input) {
+  const result = spawnSync("docker", args, {
+    cwd: process.cwd(),
+    env: childEnv,
+    input,
+    encoding: null,
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.error || result.status !== 0) {
+    const detail = result.stderr?.toString("utf8").trim() || result.error?.message || "unknown error";
+    throw new Error(`Docker operation failed: ${detail}`);
+  }
+  return result.stdout;
+}
+
+function crypt(args) {
+  const result = spawnSync(gpg, ["--quiet", "--batch", "--pinentry-mode", "loopback",
+    "--passphrase-fd", "0", "--no-symkey-cache", ...args], {
+    env: { ...childEnv, GNUPGHOME: gpgHomeEnv },
+    input: `${syntheticPassphrase}\n`, encoding: "utf8",
+  });
+  if (result.error || result.status !== 0) {
+    throw new Error(`Synthetic GPG operation failed: ${result.error?.message || result.stderr?.trim() || "unknown error"}`);
+  }
+}
+
+function sql(database, statement) {
+  return run(["exec", "-i", container, "psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", database], statement).toString("utf8").trim();
+}
+
+function query(database, statement) {
+  return run(["exec", container, "psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", database, "-c", statement]).toString("utf8").trim();
+}
+
+function digest(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function inventory(database) {
+  const tables = query(database, `
+    SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'app_private'
+    UNION ALL SELECT '_prisma_migrations' ORDER BY 1
+  `).split(/\r?\n/u);
+  const rows = Object.fromEntries(tables.map((table) => {
+    if (!/^[a-z_]+$/u.test(table)) throw new Error("Unexpected table name in synthetic inventory.");
+    const relation = table === "_prisma_migrations" ? "public._prisma_migrations" : `app_private.${table}`;
+    const contents = query(database, `SELECT to_jsonb(t)::text FROM ${relation} AS t ORDER BY 1`);
+    const count = Number(query(database, `SELECT count(*) FROM ${relation}`));
+    return [table, { count, sha256: digest(contents) }];
+  }));
+  const definitions = query(database, `
+    SELECT COALESCE(jsonb_agg(jsonb_build_object(
+      'kind', kind, 'name', name, 'definition', definition,
+      'owner', owner, 'acl', acl, 'protected', protected
+    ) ORDER BY kind, name)::text, '[]') FROM (
+      SELECT 'function' AS kind,
+        p.proname || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')' AS name,
+        pg_catalog.md5(pg_catalog.pg_get_functiondef(p.oid)) AS definition,
+        pg_catalog.pg_get_userbyid(p.proowner) AS owner,
+        COALESCE(p.proacl::text, '') AS acl, p.prosecdef::text || ':' || COALESCE(p.proconfig::text, '') AS protected
+      FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'app_private'
+      UNION ALL
+      SELECT 'table', c.relname,
+        c.relkind::text, pg_catalog.pg_get_userbyid(c.relowner),
+        '', c.relrowsecurity::text
+      FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'app_private' AND c.relkind IN ('r', 'p')
+      UNION ALL
+      SELECT 'trigger', c.relname || '.' || t.tgname,
+        pg_catalog.md5(pg_catalog.pg_get_triggerdef(t.oid)), '', '', t.tgenabled::text
+      FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'app_private' AND NOT t.tgisinternal
+      UNION ALL
+      SELECT 'constraint', c.relname || '.' || x.conname,
+        x.contype::text, '', '', x.convalidated::text
+      FROM pg_catalog.pg_constraint x JOIN pg_catalog.pg_class c ON c.oid = x.conrelid
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'app_private'
+      UNION ALL
+      SELECT 'index', c.relname,
+        pg_catalog.pg_get_indexdef(c.oid), '', '', ''
+      FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'app_private' AND c.relkind = 'i'
+      UNION ALL
+      SELECT 'enum', t.typname,
+        (SELECT pg_catalog.string_agg(e.enumlabel::text, ',' ORDER BY e.enumsortorder)
+         FROM pg_catalog.pg_enum e WHERE e.enumtypid = t.oid), '', '', ''
+      FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
+      WHERE n.nspname = 'app_private' AND t.typtype = 'e'
+      UNION ALL
+      SELECT 'policy', c.relname || '.' || p.polname,
+        p.polcmd::text, '', p.polroles::text,
+        p.polpermissive::text || ':' || (p.polqual IS NOT NULL)::text || ':' ||
+        (p.polwithcheck IS NOT NULL)::text
+      FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid = p.polrelid
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'app_private'
+    ) AS objects
+  `);
+  const effectiveRights = query(database, `
+    SELECT COALESCE(jsonb_agg(jsonb_build_object(
+      'role', role_name, 'table', table_name, 'privilege', privilege,
+      'allowed', pg_catalog.has_table_privilege(role_name, 'app_private.' || table_name, privilege)
+    ) ORDER BY role_name, table_name, privilege)::text, '[]')
+    FROM (SELECT tablename AS table_name FROM pg_catalog.pg_tables
+          WHERE schemaname = 'app_private') AS tables
+    CROSS JOIN (VALUES ('bawean_app'), ('anon'), ('authenticated'), ('service_role')) AS roles(role_name)
+    CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE')) AS rights(privilege)
+  `);
+  const columnRights = query(database, `
+    SELECT COALESCE(jsonb_agg(jsonb_build_object(
+      'table', table_name, 'column', column_name,
+      'insert', pg_catalog.has_column_privilege('bawean_app', pg_catalog.format('app_private.%I', table_name), column_name, 'INSERT'),
+      'update', pg_catalog.has_column_privilege('bawean_app', pg_catalog.format('app_private.%I', table_name), column_name, 'UPDATE')
+    ) ORDER BY table_name, ordinal_position)::text, '[]')
+    FROM information_schema.columns WHERE table_schema = 'app_private'
+  `);
+  return {
+    rows, definitionsSha256: digest(definitions), objectCount: JSON.parse(definitions).length,
+    effectiveRightsSha256: digest(effectiveRights), columnRightsSha256: digest(columnRights),
+  };
+}
+
+let started = false;
+try {
+  run(["run", "--detach", "--name", container, "--network", "none", "--env", "POSTGRES_HOST_AUTH_METHOD=trust", postgresImage]);
+  started = true;
+  let ready = false;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const result = spawnSync("docker", ["exec", container, "pg_isready", "-U", "postgres"], { stdio: "ignore", env: childEnv });
+    if (result.status === 0) { ready = true; break; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+  }
+  if (!ready) throw new Error("Isolated PostgreSQL 17 did not become ready.");
+
+  const version = query("postgres", "SHOW server_version");
+  const clientVersion = run(["exec", container, "pg_dump", "--version"]).toString("utf8").trim();
+  if (!version.startsWith("17.") || !clientVersion.includes("17.")) throw new Error("PostgreSQL 17 server/client required.");
+
+  sql("postgres", `
+    CREATE ROLE anon NOLOGIN;
+    CREATE ROLE authenticated NOLOGIN;
+    CREATE ROLE service_role NOLOGIN;
+    CREATE ROLE bawean_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
+  `);
+  run(["exec", container, "createdb", "-U", "postgres", source]);
+  sql(source, readFileSync(join("prisma", "migrations", migrations[0], "migration.sql")));
+  sql(source, `
+    CREATE TABLE public._prisma_migrations (
+      id varchar(36) PRIMARY KEY, checksum varchar(64) NOT NULL,
+      finished_at timestamptz, migration_name varchar(255) NOT NULL,
+      logs text, rolled_back_at timestamptz,
+      started_at timestamptz NOT NULL DEFAULT now(),
+      applied_steps_count integer NOT NULL DEFAULT 0
+    );
+    GRANT ALL ON TABLE public._prisma_migrations TO anon, authenticated, service_role, bawean_app;
+  `);
+  for (const migration of migrations.slice(1)) {
+    sql(source, readFileSync(join("prisma", "migrations", migration, "migration.sql")));
+  }
+  for (const migration of migrations) {
+    const file = readFileSync(join("prisma", "migrations", migration, "migration.sql"));
+    sql(source, `INSERT INTO public._prisma_migrations
+      (id, checksum, migration_name, finished_at, applied_steps_count)
+      VALUES ('${randomUUID()}', '${digest(file)}', '${migration}', now(), 1);`);
+  }
+
+  const userId = randomUUID();
+  const menfessId = randomUUID();
+  const photoId = randomUUID();
+  const graphicId = randomUUID();
+  sql(source, `
+    BEGIN;
+    INSERT INTO app_private.category (slug, label, sort_order, updated_at)
+      VALUES ('confess', 'Confess', 1, now());
+    INSERT INTO app_private.auth_user (id, name, email, role, updated_at)
+      VALUES ('${userId}', 'Synthetic Admin', 'synthetic@example.invalid', 'admin', now());
+    INSERT INTO app_private.menfess
+      (id, category_id, message, tracking_code_digest, tracking_code_key_version,
+       tracking_url_digest, tracking_url_key_version, updated_at)
+      VALUES ('${menfessId}', (SELECT id FROM app_private.category WHERE slug = 'confess'),
+        'Synthetic backup verification only', decode(repeat('11', 32), 'hex'), 1,
+        decode(repeat('22', 32), 'hex'), 1, now());
+    INSERT INTO app_private.menfess_photo
+      (id, menfess_id, object_path, content_type, byte_size, content_sha256, state)
+      VALUES ('${photoId}', '${menfessId}', 'photos/${photoId}.png', 'image/png', 128,
+        decode(repeat('33', 32), 'hex'), 'ATTACHED');
+    INSERT INTO app_private.generated_graphic
+      (id, menfess_id, creator_user_id, batch_id, slide_index, object_path,
+       byte_size, content_sha256, state, created_at, expires_at)
+      VALUES ('${graphicId}', '${menfessId}', '${userId}', '${randomUUID()}', 0,
+        'graphics/${graphicId}.png', 256, decode(repeat('44', 32), 'hex'),
+        'STAGED', now(), now() + INTERVAL '30 days');
+    COMMIT;
+    CREATE SCHEMA storage;
+    CREATE TABLE storage.objects (id uuid PRIMARY KEY, name text NOT NULL);
+    INSERT INTO storage.objects VALUES ('${photoId}', 'synthetic-storage-metadata-only');
+  `);
+
+  const before = inventory(source);
+  // PostgreSQL 17 combines --schema and --table filters restrictively; one
+  // invocation does not include both selected scopes. The application dump
+  // is transactionally consistent; migration history is stable while no
+  // migrations are running, and is captured as a separate archive.
+  const archives = [
+    { label: "application", select: ["--schema=app_private"] },
+    { label: "migration-history", select: ["--table=public._prisma_migrations"] },
+  ];
+  const archiveEvidence = {};
+  for (const archive of archives) {
+    const bytes = run(["exec", container, "pg_dump", "-U", "postgres", "-d", source,
+      "--format=custom", "--strict-names", "--lock-wait-timeout=5000", ...archive.select]);
+    const archiveFile = join(temp, `${archive.label}.dump`);
+    writeFileSync(archiveFile, bytes, { flag: "wx" });
+    const hostSha256 = digest(bytes);
+    const encryptedFile = `${archiveFile}.gpg`;
+    crypt(["--symmetric", "--cipher-algo", "AES256", "--output", encryptedFile, archiveFile]);
+    const decryptedFile = join(temp, `${archive.label}.decrypted.dump`);
+    crypt(["--decrypt", "--output", decryptedFile, encryptedFile]);
+    if (digest(readFileSync(decryptedFile)) !== hostSha256) {
+      throw new Error(`${archive.label} decryption checksum mismatch.`);
+    }
+    const containerPath = `/tmp/${archive.label}.dump`;
+    run(["cp", decryptedFile, `${container}:${containerPath}`]);
+    const copiedSha256 = run(["exec", container, "sha256sum", containerPath]).toString("utf8").split(" ")[0];
+    if (hostSha256 !== copiedSha256) throw new Error(`${archive.label} transfer checksum mismatch.`);
+    archiveEvidence[archive.label] = {
+      bytes: statSync(archiveFile).size, sha256: hostSha256,
+      encryptedBytes: statSync(encryptedFile).size, encryption: "GPG AES-256 symmetric",
+      decryptionVerified: true,
+    };
+  }
+  run(["exec", container, "createdb", "-U", "postgres", restored]);
+  for (const archive of archives) {
+    run(["exec", container, "pg_restore", "-U", "postgres", "-d", restored,
+      "--exit-on-error", "--single-transaction", `/tmp/${archive.label}.dump`]);
+  }
+  const after = inventory(restored);
+  if (JSON.stringify(before.rows) !== JSON.stringify(after.rows)) throw new Error("Restored row inventory differs.");
+  if (before.definitionsSha256 !== after.definitionsSha256 || before.objectCount !== after.objectCount ||
+      before.effectiveRightsSha256 !== after.effectiveRightsSha256 ||
+      before.columnRightsSha256 !== after.columnRightsSha256) {
+    throw new Error("Restored catalog inventory differs.");
+  }
+  if (after.rows.menfess?.count !== 1 || after.rows.menfess_photo?.count !== 1 ||
+      after.rows.generated_graphic?.count !== 1 || after.rows._prisma_migrations?.count !== 6) {
+    throw new Error("Synthetic row counts were not restored as expected.");
+  }
+  if (query(restored, "SELECT to_regclass('storage.objects') IS NULL") !== "t") {
+    throw new Error("Supabase-managed Storage metadata unexpectedly entered the app-only dump.");
+  }
+  const privileges = JSON.parse(query(restored, `SELECT json_build_object(
+    'usage', has_schema_privilege('bawean_app', 'app_private', 'USAGE'),
+    'create', has_schema_privilege('bawean_app', 'app_private', 'CREATE'),
+    'menfessSelect', has_table_privilege('bawean_app', 'app_private.menfess', 'SELECT'),
+    'graphicDelete', has_table_privilege('bawean_app', 'app_private.generated_graphic', 'DELETE'),
+    'renderBucketSelect', has_table_privilege('bawean_app', 'app_private.graphic_render_bucket', 'SELECT'),
+    'renderExecute', has_function_privilege('bawean_app', 'app_private.consume_graphic_render_limit(uuid)', 'EXECUTE'),
+    'retentionExecute', has_function_privilege('bawean_app', 'app_private.run_retention_cleanup(integer)', 'EXECUTE')
+  )::text`));
+  if (!privileges.usage || privileges.create || !privileges.menfessSelect || privileges.graphicDelete ||
+      privileges.renderBucketSelect || !privileges.renderExecute || privileges.retentionExecute) {
+    throw new Error("Restored least-privilege matrix is incorrect.");
+  }
+  const functionResult = run(["exec", container, "psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1",
+    "-U", "bawean_app", "-d", restored, "-c",
+    `SELECT app_private.consume_graphic_render_limit('${userId}'::uuid)`]).toString("utf8").trim();
+  if (functionResult !== "t") throw new Error("Restored runtime function is not callable.");
+
+  console.log(JSON.stringify({
+    result: "PASS", serverVersion: version, clientVersion, archives: archiveEvidence,
+    appTableCount: Object.keys(after.rows).length - 1,
+    appObjectCount: after.objectCount,
+    expectedRows: { menfess: 1, menfessPhoto: 1, generatedGraphic: 1, prismaMigrations: 6 },
+    dataAndCatalogMatch: true, storageObjectsExcluded: true, leastPrivilegeAndFunction: true,
+    temporaryDirectory: temp, stoppedContainer: container,
+  }, null, 2));
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Backup/restore smoke test failed.");
+  process.exitCode = 1;
+} finally {
+  if (started) {
+    const result = spawnSync("docker", ["stop", container], { stdio: "ignore", env: childEnv });
+    if (result.status !== 0) console.error("Could not stop the isolated synthetic test container.");
+  }
+}

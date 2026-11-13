@@ -40,6 +40,8 @@ model User {
   accounts       Account[]
   moderationLogs ModerationLog[]
   publicationRemovals PublicationRemoval[]
+  generatedGraphics GeneratedGraphic[]
+  graphicJobs GeneratedGraphicJob[]
 
   @@unique([email])
   @@map("auth_user")
@@ -134,6 +136,7 @@ model Menfess {
   moderationLogs         ModerationLog[]
   publicationRemoval     PublicationRemoval?
   photo                   MenfessPhoto?
+  generatedGraphics       GeneratedGraphic[]
 
   @@index([status, submittedAt(sort: Desc)])
   @@index([categoryId, submittedAt(sort: Desc)])
@@ -159,6 +162,70 @@ model MenfessPhoto {
 
   @@index([state, createdAt])
   @@map("menfess_photo")
+  @@schema("app_private")
+}
+
+// Private, server-only PNGs. A tombstone remains after Storage removal until
+// ordinary menfess retention; no browser ever receives an object path.
+model GeneratedGraphic {
+  id             String   @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  menfessId      String   @map("menfess_id") @db.Uuid
+  creatorUserId  String   @map("creator_user_id") @db.Uuid
+  jobId          String?  @map("job_id") @db.Uuid
+  batchId        String   @map("batch_id") @db.Uuid
+  slideIndex     Int      @map("slide_index") @db.SmallInt
+  objectPath     String   @unique @map("object_path") @db.VarChar(160)
+  byteSize       Int      @map("byte_size")
+  contentSha256  Bytes    @map("content_sha256") @db.ByteA
+  state          String   @db.VarChar(20)
+  attempts       Int      @default(0)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+  lastErrorAt    DateTime? @map("last_error_at") @db.Timestamptz(6)
+  menfess        Menfess  @relation(fields: [menfessId], references: [id], onDelete: Restrict)
+  creator        User     @relation(fields: [creatorUserId], references: [id], onDelete: Restrict)
+  job            GeneratedGraphicJob? @relation(fields: [jobId], references: [id], onDelete: Restrict)
+
+  @@unique([batchId, slideIndex])
+  @@index([state, expiresAt])
+  @@index([menfessId, createdAt(sort: Desc)])
+  @@index([jobId, state])
+  @@map("generated_graphic")
+  @@schema("app_private")
+}
+
+model GeneratedGraphicJob {
+  id           String   @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  actorUserId  String   @map("actor_user_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  snapshotAt   DateTime @map("snapshot_at") @db.Timestamptz(6)
+  heldCount    Int      @default(0) @map("held_count")
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(6)
+  actor        User     @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  graphics     GeneratedGraphic[]
+
+  @@index([createdAt(sort: Desc)])
+  @@map("generated_graphic_job")
+  @@schema("app_private")
+}
+
+// Append-only operational evidence. menfess_id is intentionally not a foreign
+// key so ordinary, separately approved menfess retention cannot erase it.
+model GeneratedGraphicAudit {
+  id          String   @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  menfessId   String?  @map("menfess_id") @db.Uuid
+  assetId     String?  @map("asset_id") @db.Uuid
+  jobId       String?  @map("job_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(32)
+  detail      Json     @default("{}") @db.JsonB
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([menfessId, createdAt(sort: Desc)])
+  @@index([jobId, createdAt(sort: Desc)])
+  @@map("generated_graphic_audit")
   @@schema("app_private")
 }
 
@@ -233,5 +300,20 @@ model RateLimitBucket {
   @@index([expiresAt], map: "rate_limit_bucket_expires_at_idx")
   @@ignore
   @@map("rate_limit_bucket")
+  @@schema("app_private")
+}
+
+// Internal, atomic per-admin render quota; only the owner-controlled function
+// is callable by bawean_app. Direct Prisma CRUD is deliberately unavailable.
+model GraphicRenderBucket {
+  userId          String   @map("user_id") @db.Uuid
+  windowStartedAt DateTime @map("window_started_at") @db.Timestamptz(6)
+  requestCount    Int      @map("request_count")
+  expiresAt       DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@id([userId, windowStartedAt], map: "graphic_render_bucket_pkey")
+  @@index([expiresAt], map: "graphic_render_bucket_expires_at_idx")
+  @@ignore
+  @@map("graphic_render_bucket")
   @@schema("app_private")
 }

@@ -1,12 +1,15 @@
-import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:net";
 import pg from "pg";
+import { randomBytes, randomUUID } from "node:crypto";
+import { bootstrapFirstAdmin } from "../admin/bootstrap-core.mjs";
 
 const { Client } = pg;
 const containerName = `bawean-menfess-postgres-test-${process.pid}`;
 const databaseName = "bawean_d1_test";
 const bootstrapDatabaseName = "bawean_admin_bootstrap_test";
+const playwrightDatabaseName = "bawean_playwright_test";
 const runPlaywright = process.argv.includes("--playwright");
 
 function run(command, args, options = {}) {
@@ -31,6 +34,15 @@ function wait(milliseconds) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
 }
 
+async function availableLocalPort() {
+  const server = createServer();
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("No local test port available.");
+  await new Promise((resolve) => server.close(resolve));
+  return address.port;
+}
+
 async function provision(port) {
   const admin = new Client({
     host: "127.0.0.1",
@@ -47,9 +59,10 @@ async function provision(port) {
   `);
   await admin.query(`CREATE DATABASE ${databaseName}`);
   await admin.query(`CREATE DATABASE ${bootstrapDatabaseName}`);
+  if (runPlaywright) await admin.query(`CREATE DATABASE ${playwrightDatabaseName}`);
   await admin.end();
 
-  for (const name of [databaseName, bootstrapDatabaseName]) {
+  for (const name of [databaseName, bootstrapDatabaseName, ...(runPlaywright ? [playwrightDatabaseName] : [])]) {
     const owner = new Client({
       host: "127.0.0.1",
       port,
@@ -77,7 +90,7 @@ async function provision(port) {
       GRANT ALL ON TABLE public._prisma_migrations
         TO anon, authenticated, service_role, bawean_app;
     `);
-    if (name === databaseName) {
+    if (name === databaseName || name === playwrightDatabaseName) {
       await owner.query(
         readFileSync(
           "prisma/migrations/20261022130000_add_postgres_rate_limiting/migration.sql",
@@ -99,6 +112,12 @@ async function provision(port) {
       await owner.query(
         readFileSync(
           "prisma/migrations/20261112130000_add_menfess_photo/migration.sql",
+          "utf8",
+        ),
+      );
+      await owner.query(
+        readFileSync(
+          "prisma/migrations/20261113130000_add_generated_graphics/migration.sql",
           "utf8",
         ),
       );
@@ -189,12 +208,42 @@ async function main() {
     );
 
     if (runPlaywright) {
+      const e2ePort = await availableLocalPort();
+      const testEmail = `playwright-${randomUUID()}@example.invalid`;
+      const testPassword = `Isolated-${randomBytes(32).toString("base64url")}`;
+      const playwrightOwnerUrl = `postgresql://postgres@127.0.0.1:${port}/${playwrightDatabaseName}`;
+      const playwrightRuntimeUrl = `postgresql://bawean_app@127.0.0.1:${port}/${playwrightDatabaseName}`;
+      const setup = new Client({ connectionString: playwrightOwnerUrl });
+      await setup.connect();
+      try {
+        await bootstrapFirstAdmin(setup, {
+          name: "Isolated Playwright Administrator", email: testEmail, password: testPassword,
+        });
+        await setup.query(`
+          INSERT INTO app_private.menfess (
+            category_id, message, tracking_code_digest, tracking_code_key_version,
+            tracking_url_digest, tracking_url_key_version, updated_at
+          ) VALUES (
+            (SELECT id FROM app_private.category WHERE slug = 'confess'),
+            $1, $2, 1, $3, 1, clock_timestamp()
+          )
+        `, ["Isolated administrator graphic preview", randomBytes(32), randomBytes(32)]);
+      } finally { await setup.end(); }
       run(
         process.execPath,
         ["node_modules/@playwright/test/cli.js", "test"],
         {
           inherit: true,
-          env: { ...childEnvironment, NODE_ENV: "development" },
+          env: {
+            ...childEnvironment, NODE_ENV: "development",
+            BETTER_AUTH_URL: `http://127.0.0.1:${e2ePort}`,
+            BAWEAN_E2E_PORT: String(e2ePort),
+            DATABASE_URL: playwrightRuntimeUrl,
+            DIRECT_URL: playwrightOwnerUrl,
+            BAWEAN_DISPOSABLE_DB: "1",
+            BAWEAN_TEST_ADMIN_EMAIL: testEmail,
+            BAWEAN_TEST_ADMIN_PASSWORD: testPassword,
+          },
         },
       );
     }

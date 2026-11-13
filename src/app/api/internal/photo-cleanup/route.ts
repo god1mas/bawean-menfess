@@ -1,5 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { reconcilePhotos } from "@/lib/menfess-photo-service";
+import { advanceBulkDelete, reconcileGeneratedGraphics } from "@/lib/generated-graphic-service";
+import { prisma } from "@/lib/prisma";
 
 function authorized(header: string | null) {
   const secret = process.env.CRON_SECRET;
@@ -17,8 +19,16 @@ export async function GET(request: Request) {
     return new Response(null, { status: 401, headers });
   }
   try {
-    const result = await reconcilePhotos();
-    return Response.json(result, { status: result.failed ? 503 : 200, headers });
+    const photos = await reconcilePhotos();
+    const graphics = await reconcileGeneratedGraphics();
+    const openJob = await prisma.generatedGraphicJob.findFirst({
+      where: { completedAt: null }, orderBy: { createdAt: "asc" },
+      select: { id: true, actorUserId: true },
+    });
+    const bulk = openJob ? await advanceBulkDelete(openJob.id, openJob.actorUserId) : null;
+    return Response.json({ photos, graphics, bulk }, {
+      status: photos.failed || graphics.failed ? 503 : 200, headers,
+    });
   } catch (error) {
     console.error("[photo-cleanup] Reconciliation failed", {
       errorName: error instanceof Error ? error.name : "UnknownError",

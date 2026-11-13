@@ -8,6 +8,8 @@ import {
   useState,
 } from "react";
 import { normalizeInstagramPublicationReference } from "@/lib/instagram-publication";
+import { InstagramGraphicEditor } from "@/components/admin/instagram-graphic-editor";
+import { SavedGraphicManager } from "@/components/admin/saved-graphic-manager";
 
 export type Status = "PENDING" | "APPROVED" | "REJECTED" | "PUBLISHED";
 export type ModerationAction = "APPROVE" | "REJECT" | "PUBLISH" | "REMOVE_PUBLICATION";
@@ -722,6 +724,8 @@ export function ModerationDashboard() {
             pelacakan tidak ditampilkan kepada moderator.
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <SavedGraphicManager />
         <button
           type="button"
           disabled={loading}
@@ -730,6 +734,7 @@ export function ModerationDashboard() {
         >
           Muat ulang
         </button>
+        </div>
       </section>
 
       <section
@@ -1015,6 +1020,7 @@ export function SubmissionDetail({
   actionError?: string;
   acting: boolean;
 }) {
+  const [graphicEditorId, setGraphicEditorId] = useState<string>();
   const displayItem = detail ?? preview;
   const safePublicationReference = normalizeInstagramPublicationReference(
     detail?.publicationReference ?? undefined,
@@ -1029,6 +1035,16 @@ export function SubmissionDetail({
         Ruang tinjau
       </p>
       <h2 className="mt-2 text-xl font-extrabold text-bm-brand">Detail kiriman</h2>
+      {displayItem && (displayItem.status === "PENDING" || displayItem.status === "APPROVED") ? (
+        <button
+          type="button"
+          disabled={acting}
+          onClick={() => setGraphicEditorId(displayItem.id)}
+          className="mt-4 rounded-xl border border-bm-brand bg-white px-4 py-2.5 text-sm font-bold text-bm-brand hover:bg-bm-mint disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bm-brand"
+        >
+          Edit / Generate Post
+        </button>
+      ) : null}
       {!selected ? (
         <p className="mt-4 rounded-xl bg-bm-admin-surface-soft p-4 text-sm leading-6 text-bm-muted">
           Pilih kiriman dari antrean untuk membaca riwayat dan mengambil tindakan.
@@ -1222,6 +1238,18 @@ export function SubmissionDetail({
             </>
           ) : null}
         </>
+      ) : null}
+      {displayItem && (displayItem.status === "PENDING" || displayItem.status === "APPROVED") && graphicEditorId === displayItem.id ? (
+        <InstagramGraphicEditor
+          key={`${displayItem.id}:${displayItem.version}`}
+          id={displayItem.id}
+          version={displayItem.version}
+          message={displayItem.message}
+          category={displayItem.category.label}
+          status={displayItem.status}
+          hasPhoto={Boolean(displayItem.hasPhoto)}
+          onClose={() => setGraphicEditorId(undefined)}
+        />
       ) : null}
     </section>
   );

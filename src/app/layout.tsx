@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import { siteConfig } from "@/config/site";
 import "./globals.css";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
+const plusJakartaSans = localFont({
+  src: "../assets/fonts/PlusJakartaSans-Variable.ttf",
+  weight: "200 800",
   variable: "--font-plus-jakarta-sans",
-  subsets: ["latin"],
   display: "swap",
 });
 

@@ -25,24 +25,28 @@ function requiredEnvironmentVariable(name: "DATABASE_URL") {
 function createPrismaClient() {
   const connectionUrl = new URL(requiredEnvironmentVariable("DATABASE_URL"));
 
+  // Only the disposable Docker database used by the repository's local
+  // Playwright runner may omit TLS. Production and any remote host always
+  // retain certificate-verified TLS, even if a test flag is misconfigured.
+  const disposableLocalDatabase = process.env.BAWEAN_DISPOSABLE_DB === "1" &&
+    process.env.NODE_ENV !== "production" &&
+    ["127.0.0.1", "localhost"].includes(connectionUrl.hostname) &&
+    connectionUrl.pathname === "/bawean_playwright_test" &&
+    decodeURIComponent(connectionUrl.username) === "bawean_app";
+
   for (const parameter of TLS_QUERY_PARAMETERS) {
     connectionUrl.searchParams.delete(parameter);
   }
 
-  const caPath = join(
-    process.cwd(),
-    "certificates",
-    "supabase-prod-ca-2021.crt",
-  );
+  const caPath = join(process.cwd(), "certificates", "supabase-prod-ca-2021.crt");
 
   const adapter = new PrismaPg(
     {
       connectionString: connectionUrl.toString(),
       connectionTimeoutMillis: 10_000,
       max: 1,
-      ssl: {
-        ca: readFileSync(caPath, "utf8"),
-        rejectUnauthorized: true,
+      ssl: disposableLocalDatabase ? false : {
+        ca: readFileSync(caPath, "utf8"), rejectUnauthorized: true,
       },
     },
     { schema: "app_private" },

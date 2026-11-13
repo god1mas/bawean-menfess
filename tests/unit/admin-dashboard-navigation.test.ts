@@ -275,6 +275,23 @@ describe("administrator dashboard anchor navigation", () => {
     expect(markup).toContain("Memuat riwayat dan data publikasi");
     expect(markup).not.toContain("Memuat detail");
     expect(markup).not.toContain("Riwayat moderasi");
+    expect(markup).toContain("Edit / Generate Post");
+  });
+
+  it("does not offer graphic generation for rejected or published submissions", () => {
+    for (const status of ["REJECTED", "PUBLISHED"] as const) {
+      const markup = renderToStaticMarkup(createElement(SubmissionDetail, {
+        preview: { ...detailFixture, status },
+        selected: true,
+        detailLoading: false,
+        reason: "",
+        onReasonChange: () => undefined,
+        onAction: () => undefined,
+        onRetry: () => undefined,
+        acting: false,
+      }));
+      expect(markup).not.toContain("Edit / Generate Post");
+    }
   });
 
   it("shows a retry action without hiding the queue preview when detail fails", () => {

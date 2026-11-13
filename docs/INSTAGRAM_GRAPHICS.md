@@ -39,7 +39,12 @@ the actual PNG, not an HTML approximation. Measurement-based wrapping and
 pagination keep the full draft; no 1000-character input is silently
 truncated. PNG and ZIP downloads require the menfess to remain APPROVED at
 request time and pass the same administrator authorization and version check.
-The download-only path still never persists PNGs. **Generate & Save** is a
+The download-only path never persists PNGs and does not use the
+`menfess-generated` bucket. It **does** call
+`app_private.consume_graphic_render_limit`, which exists only in the
+unapplied `20261113130000_add_generated_graphics` migration. Therefore
+download-only rendering is not deployable against the current Production
+schema merely by leaving persistence disabled. **Generate & Save** is a
 separate administrator action that writes to private Storage after a durable
 staging row has been created in PostgreSQL. It and Bulk Delete require the
 server-only `GENERATED_GRAPHIC_PERSISTENCE_ENABLED=true` switch; the default
@@ -151,13 +156,27 @@ protected schedule does not reach the handler, stop persistence rollout and
 choose a separately approved secure scheduling mechanism. [Vercel Cron Jobs](https://vercel.com/docs/cron-jobs),
 [Vercel Deployment Protection](https://vercel.com/docs/deployment-protection).
 
-Real Supabase Storage operations remain **NOT VERIFIED**: the connected
-Supabase project is Production, and no separate test project/bucket was
-available. The local Supabase CLI was unavailable; a fetch attempt did not
-complete. A different application's local Supabase stack was deliberately
-not reused. PostgreSQL integration tests mock the Storage API and therefore
-cannot establish hosted Storage's missing-object, private access, upload,
-download, or partial-failure behavior. This blocks enabling persistence.
+Real Supabase Storage operations remain **NOT VERIFIED**. On 13 November 2026,
+official Supabase CLI v3.1.0 and v2.122.1 release archives were downloaded
+into a disposable Bawean-only workspace and matched the SHA-256 digests
+published with their GitHub releases. Both initialized isolated local
+projects with unique IDs and dynamic ports. Neither bounded Docker startup
+reached a ready Storage endpoint, so no upload, download, deletion, or
+authentication result can be claimed. The CLI requested uncached GHCR images;
+an explicit Auth-image pull succeeded, so the exact startup blocker is not
+established. A different application's running local Supabase stack was not
+reused or changed. PostgreSQL integration tests mock the Storage API and
+therefore cannot establish real Storage missing-object, private access,
+upload, download, or partial-failure behavior. This blocks enabling
+persistence. The local `.env.local` has no persistence flag, so the default
+is off; this does not verify the Production environment's flag.
+
+The existing cleanup route also invokes generated-graphics queries even when
+the persistence switch is off, because it must continue retrying previously
+saved assets if an operator later disables new saves. Deploying this route
+before its migration would make the scheduled cleanup request fail; do not
+use the disabled Save/Bulk Delete controls as a substitute for schema
+compatibility.
 
 ## Phase 4 deployment checklist (not authorized by this document)
 
@@ -184,14 +203,38 @@ download, or partial-failure behavior. This blocks enabling persistence.
    protected deployment, cron configuration, and enabling the persistence
    switch. Keep Vercel Authentication on. Apply the migration and verify
    grants/triggers before deploying code that calls new tables/functions.
+   The download-only render route requires the migration's render limiter,
+   and the cleanup route requires its generated-graphics tables even with
+   persistence off. If a migration-free download-only release is desired,
+   first approve and verify a separate durable limiter/cleanup compatibility
+   change; do not fall back to process-local counters alone.
 8. On a protected deployment, verify `CRON_SECRET` is Production-scoped,
    the actual scheduled invocation reaches the handler, private bucket
    policies and server-only key are correct, no public object URLs are used,
    and save/download/bulk/cleanup work on synthetic records. Establish an
    owner alert/manual retry procedure for `overdue > 0` and repeated failures.
-   Do not enable persistent save until all checks pass.
+   Do not enable persistent save until all checks pass. Local endpoint tests
+   do not verify Vercel's scheduled delivery: Cron Jobs target only the
+   production deployment serving the domain. To prove scheduled execution
+   without changing this project's Production deployment, use a separately
+   approved isolated Vercel project with Deployment Protection enabled.
 
 ## Verification evidence (13 November 2026, local only)
+
+Phase 9 follow-up: 131/131 unit tests, 58/58 disposable PostgreSQL 17
+integration tests, and 10/10 local Chromium tests PASS. The first browser
+run lost its disposable database connection before test execution; one
+bounded rerun passed. Prisma validation, TypeScript, standard ESLint, and
+production build with an example HTTPS origin and unreachable local database
+URL PASS. The finalization build was repeated successfully on 13 November
+2026. Save and Bulk Delete POST handlers return 503 while the server-only
+flag is off; their UI action buttons are disabled. Read-only saved-image
+management remains visible, but requires the same migration if opened.
+Real Storage API testing and actual protected scheduled invocation remain
+**NOT VERIFIED**; the persistence feature gate stays off. Download-only
+rendering is bucket-independent but **not** migration-independent, and the
+cleanup route is also migration-dependent. This blocks deployment of the
+current generator code to the unmigrated Production database.
 
 Phase 8 verification (latest local changes; no Production changes):
 

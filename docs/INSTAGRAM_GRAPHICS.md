@@ -280,3 +280,124 @@ Phase 8 verification (latest local changes; no Production changes):
   modified. Production latency, real Storage permissions/removal semantics,
   Vercel memory limits, and the strict 30-day physical-deletion maximum remain
   unverified. Do not label this feature Production-ready on local tests alone.
+
+## Phase 10: download-only Production release gate (13 November 2026)
+
+This is a **read-only release assessment**, not authorization to migrate or
+deploy. The reviewed release branch is `release/bawean-menfess-v1` at
+`36f0c7f34605728cb47ae8ca6fafaceb291e357a`. The generated-graphics
+migration `20261113130000_add_generated_graphics` has SHA-256
+`575745015c827aee1d88ce99c8b09303ec8915fac6060ab340753e81c5c6c8bd`.
+The hash must be recalculated from the exact release commit immediately before
+any separately approved execution.
+
+Read-only inspection of Supabase project `hqupjaaagwpafeuwyixe`, database
+`postgres`, PostgreSQL 17.11, found the sender-photo migration successfully
+applied, while the generated-graphics migration and its objects were absent.
+The historical failed initial-migration row is marked rolled back and a
+separate successful row exists; it must not be resolved again. At inspection
+time, there were 164 menfess, zero sender-photo rows, 324 moderation logs,
+and one administrator. Counts can change and must be refreshed before
+migration. The older Phase 9 wording that called the photo migration
+unapplied is superseded by this live read-only observation.
+
+The migration creates four `app_private` tables, their constraints and
+indexes, RLS and restricted grants, six SECURITY DEFINER functions, and six
+triggers. It adds two triggers to `menfess` and replaces the existing
+owner-only `run_retention_cleanup(integer)` body. The migration performs no
+top-level deletion of existing rows. The replacement function still has
+90/365-day eligibility, legal-hold and sender-photo guards, and adds a guard
+against deleting menfess with non-DELETED generated PNGs. It is not invoked
+by the migration. Runtime `bawean_app` needs schema USAGE, the migration's
+limited table grants, and EXECUTE on `consume_graphic_render_limit(uuid)` and
+`queue_expired_graphics(integer)` only; it must not own the schema or receive
+direct DELETE/TRUNCATE on generated assets. Apply through the verified
+`postgres` migration-owner DIRECT_URL, not the transaction-pooler runtime
+connection. Creation of triggers on the existing `menfess` table can briefly
+block writes; schedule a low-traffic window. The explicit SQL transaction
+rolls back on failure, but Prisma can retain a failed history record. Stop,
+inspect, and obtain separate approval before any `migrate resolve` recovery.
+
+Download-only rendering requires this migration's durable render limiter,
+but does **not** require the private `menfess-generated` bucket. The download
+routes never write a generated PNG to Storage. The existing sender-photo
+bucket is still required when rendering a menfess with an attached photo.
+Persistent Save and Bulk Delete remain server-rejected (HTTP 503) and their
+UI actions disabled when `GENERATED_GRAPHIC_PERSISTENCE_ENABLED` is absent
+or false. Read-only saved-asset management and the cleanup endpoint query the
+new tables, so migration must precede deployment. Production environment
+metadata showed the persistence flag absent and the required server-only
+database, Supabase, Better Auth, HMAC, and `CRON_SECRET` names Production-
+scoped; sensitive values and the runtime database role were not read back.
+No `DIRECT_URL` was present in Vercel runtime metadata. Verify the actual
+runtime role and URL origin separately before release.
+
+### Backup, failure recovery, and post-migration checks
+
+The Supabase Free plan does not provide automatic daily database backups.
+Before migration, obtain a separate owner decision to perform and validate a
+manual logical backup, or a new explicit acceptance of proceeding without a
+recoverable backup. This assessment performed **no export**. A safe manual
+procedure is:
+
+1. In a private temporary directory **outside the repository**, use a pinned,
+   PostgreSQL-17-compatible official Supabase CLI or `pg_dump` with the
+   certificate-verified migration-owner connection. With CLI v3, explicitly
+   target `--remote=hqupjaaagwpafeuwyixe`; the default target is local.
+   Verify project/database identity first. Never put passwords in command
+   arguments, shell history, logs, or backup filenames.
+2. Export `app_private` schema and data, `public._prisma_migrations`, and the
+   custom-role/grant inventory. Preserve functions, triggers, RLS, and
+   extension dependencies; record checksums and row counts. Supabase-managed
+   roles and schemas require careful restore scoping. A database dump does
+   **not** contain Storage object bytes, and custom role passwords require a
+   separate owner-controlled recovery/rotation plan.
+3. Encrypt the dump locally before any offsite copy, restrict file access,
+   and restore a copy into an isolated disposable PostgreSQL 17 instance.
+   Verify decryptability, migration history, counts, constraints, triggers,
+   function ownership/grants, RLS, and a critical admin read query. Only a
+   completed restore test makes the backup verified. Keep plaintext out of
+   Git and remove it only under an approved secure-handling procedure.
+
+Immediately before a separately approved `npx prisma migrate deploy`, compare
+the migration checksum and tracked SQL to the approved commit, check the
+exact project/database/role/TLS, successful migration history and current
+counts, confirm the four new tables and functions are absent, and inspect
+schema drift. Do not use `db push` or `migrate reset`. After deployment, use
+read-only SQL to confirm one finished migration row with the expected
+checksum, four new tables in `app_private`, required FKs/checks/indexes,
+enabled RLS, function owner `postgres` and empty search paths, six triggers,
+runtime grants without direct render-bucket or generated-asset DELETE access,
+and unchanged menfess, sender-photo, moderation-log and administrator counts.
+Do not invoke cleanup or write test records as a migration smoke test. If
+anything fails, stop; do not retry, edit migration history, or drop objects
+automatically. A successful migration has no automatic down migration;
+application rollback may leave additive objects in place, while a database
+rollback requires a separately approved, tested restore or forward fix.
+
+Release order: (1) fresh preflight and backup/risk decision; (2) separate
+Production migration approval and migration verification; (3) separate Git
+push/protected deployment approval; (4) protected smoke tests of PENDING
+preview, APPROVED PNG/ZIP download, attached-photo rendering, disabled
+Save/Bulk Delete, rate-limit response, admin moderation, and logs; (5)
+separate canonical-domain approval. Keep the persistence flag off throughout.
+Real Supabase Storage deletion semantics and actual protected Vercel Cron
+delivery remain **NOT VERIFIED**, and block enabling persistent Save/Bulk
+Delete. Current Vercel metadata reports `ssoProtection.deploymentType` as
+`all_except_custom_domains`; confirm the intended deployment and domain are
+actually protected before rollout. Local endpoint tests cannot prove that a
+scheduled Cron invocation passes Deployment Protection. The target 30-day
+physical-deletion maximum is not guaranteed without operational monitoring.
+
+Local Phase 10 verification: Prisma validation/client generation, TypeScript,
+standard ESLint, 131/131 unit tests, 58/58 disposable PostgreSQL 17
+integration tests, 10/10 Chromium Playwright tests, `git diff --check`, and a
+production build with a synthetic HTTPS origin and deliberately unreachable
+local database URL all passed. The browser test now approves a synthetic
+menfess in the disposable database, confirms PENDING download is disabled,
+then downloads and checks the PNG and ZIP file signatures. PostgreSQL tests
+apply the migration in isolation and cover runtime grants, rate limiting
+(60 accepted and one denied under 61 concurrent calls), legal hold, cleanup,
+and preservation of original sender-photo/menfess records. These results
+do not verify Production migration execution, real Storage API behavior,
+actual Vercel Cron delivery, or deployed PNG/ZIP rendering.

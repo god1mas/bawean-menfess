@@ -121,7 +121,10 @@ a strict deletion deadline or bounded storage growth.
 - Production read-only inspection found the historical initial-migration row
   with `finished_at = NULL` is explicitly marked rolled back, and a separate
   successful row for that migration exists. Do not resolve or edit history.
-  The photo table/migration are not yet present in Production.
+  Update (13 November 2026): a later read-only inspection confirmed the photo
+  migration is applied and `app_private.menfess_photo` exists in Production.
+  The generated-graphics migration is still unapplied; see
+  `docs/INSTAGRAM_GRAPHICS.md` for the current release gate.
 - Before deployment, verify the migration checksum against the reviewed file,
   database identity, current migration history, `bawean_app` role, and current
   production data counts. Obtain separate migration approval. Apply only via

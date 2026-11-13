@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 test("authenticated administrator can preview a graphic and reach private PNG controls", async ({ page }) => {
   test.setTimeout(90_000);
@@ -26,6 +27,31 @@ test("authenticated administrator can preview a graphic and reach private PNG co
   await page.getByRole("button", { name: "Generate Post", exact: true }).click();
   await expect(page.getByRole("img", { name: /Pratinjau grafis slide 1/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Generate & Save privat" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Unduh PNG ini" })).toBeDisabled();
+  await page.getByRole("button", { name: "Tutup" }).click();
+
+  // Only approved menfess can be downloaded. This transition is confined to
+  // the disposable test database created by the runner.
+  await page.getByRole("button", { name: "Setujui", exact: true }).click();
+  await page.getByRole("button", { name: "Ya, setujui" }).click();
+  await page.getByRole("combobox", { name: "Status" }).selectOption("APPROVED");
+  await page.getByRole("button", { name: "Terapkan pencarian" }).click();
+  await page.getByRole("button", { name: /Isolated administrator graphic preview/ }).click();
+  await page.getByRole("button", { name: "Edit / Generate Post" }).click();
+  await page.getByRole("button", { name: "Generate Post", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Unduh PNG ini" })).toBeEnabled({ timeout: 30_000 });
+  const [pngDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Unduh PNG ini" }).click(),
+  ]);
+  expect(pngDownload.suggestedFilename()).toMatch(/\.png$/);
+  expect((await readFile(await pngDownload.path())).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  const [zipDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Unduh semua ZIP" }).click(),
+  ]);
+  expect(zipDownload.suggestedFilename()).toMatch(/\.zip$/);
+  expect((await readFile(await zipDownload.path())).subarray(0, 4).toString("hex")).toBe("504b0304");
   await page.getByRole("button", { name: "Tutup" }).click();
 
   await page.getByRole("button", { name: "Kelola PNG tersimpan" }).click();

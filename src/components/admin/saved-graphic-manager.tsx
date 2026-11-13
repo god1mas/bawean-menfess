@@ -30,7 +30,7 @@ async function readJson(response: Response) {
   return body;
 }
 
-export function SavedGraphicManager() {
+export function SavedGraphicManager({ persistenceEnabled }: { persistenceEnabled: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [items, setItems] = useState<SavedGraphic[]>([]);
   const [confirmation, setConfirmation] = useState("");
@@ -66,7 +66,7 @@ export function SavedGraphicManager() {
   }
 
   async function startBulk() {
-    if (busy || confirmation !== "HAPUS SEMUA PNG") return;
+    if (!persistenceEnabled || busy || confirmation !== "HAPUS SEMUA PNG") return;
     setBusy(true);
     setError(undefined);
     try {
@@ -99,7 +99,7 @@ export function SavedGraphicManager() {
     <button type="button" onClick={() => { dialog.current?.showModal(); void refresh(); }} className="rounded-lg border border-bm-border bg-white px-3 py-2 text-xs font-bold text-bm-brand focus-visible:outline-2 focus-visible:outline-bm-brand">Kelola PNG tersimpan</button>
     <dialog ref={dialog} aria-labelledby="saved-graphic-title" className="fixed inset-0 z-50 m-auto max-h-[90svh] w-[min(96vw,800px)] overflow-y-auto rounded-2xl border border-bm-border bg-bm-cream p-5 text-bm-text shadow-2xl backdrop:bg-black/65">
       <div className="flex items-start justify-between gap-4">
-        <div><h2 id="saved-graphic-title" className="text-xl font-extrabold text-bm-brand">PNG tersimpan</h2><p className="mt-1 text-sm text-bm-muted">Penghapusan dijadwalkan setelah 30 hari; legal hold menundanya dan kegagalan Storage dicoba ulang.</p></div>
+        <div><h2 id="saved-graphic-title" className="text-xl font-extrabold text-bm-brand">PNG tersimpan</h2><p className="mt-1 text-sm text-bm-muted">Cleanup dimulai hari ke-27; unduhan berakhir hari ke-30. Legal hold menunda penghapusan dan kegagalan Storage dicoba ulang.</p></div>
         <button type="button" onClick={() => dialog.current?.close()} className="rounded-lg border border-bm-border bg-white px-3 py-2 text-sm font-bold">Tutup</button>
       </div>
       <button type="button" onClick={() => void refresh()} disabled={busy} className="mt-4 rounded-lg border border-bm-border bg-white px-3 py-2 text-xs font-bold disabled:opacity-50">Muat ulang</button>
@@ -115,7 +115,8 @@ export function SavedGraphicManager() {
         <p className="mt-1 text-xs">Hanya PNG yang memenuhi syarat dalam snapshot saat tombol ditekan. Legal hold dikecualikan. Menfess, foto pengirim, log moderasi, dan referensi publikasi tidak disentuh.</p>
         <label htmlFor="bulk-confirmation" className="mt-3 block text-xs font-semibold">Ketik HAPUS SEMUA PNG untuk konfirmasi</label>
         <input id="bulk-confirmation" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="off" className="mt-1 w-full rounded-lg border border-bm-border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-bm-brand" />
-        <button type="button" onClick={() => void startBulk()} disabled={busy || confirmation !== "HAPUS SEMUA PNG"} className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">Hapus PNG yang memenuhi syarat</button>
+        <button type="button" onClick={() => void startBulk()} disabled={!persistenceEnabled || busy || confirmation !== "HAPUS SEMUA PNG"} className="mt-3 rounded-lg bg-red-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">Hapus PNG yang memenuhi syarat</button>
+        {!persistenceEnabled ? <p role="status" className="mt-2 text-xs text-bm-muted">Bulk Delete belum diaktifkan. Penghapusan satu PNG dan cleanup terjadwal tetap tersedia untuk pemulihan.</p> : null}
         {bulk ? <div role="status" className="mt-3 text-xs">Snapshot {bulk.total} · Berhasil {bulk.deleted} · Legal hold {bulk.held} · Gagal {bulk.failed} · Tertunda {bulk.pending}{bulk.completed ? " · Selesai" : " · Berjalan"}
           {bulk.failed || (!bulk.completed && bulk.pending) ? <button type="button" disabled={busy} onClick={() => void advance(bulk.jobId)} className="ml-2 font-bold text-bm-brand underline disabled:opacity-40">Coba lanjutkan</button> : null}
         </div> : null}

@@ -6,6 +6,7 @@ import { BrandLockup } from "@/components/brand/brand-lockup";
 import { LogoutButton } from "@/app/admin/logout-button";
 import { ModerationDashboard } from "@/components/admin/moderation-dashboard";
 import { getAdminAuthorization } from "@/lib/admin-auth";
+import { generatedGraphicPersistenceEnabled } from "@/lib/generated-graphic-feature";
 
 export const metadata: Metadata = {
   title: "Moderasi — Bawean Menfess",
@@ -88,7 +89,7 @@ async function AuthorizedAdminDashboard() {
           </div>
         </header>
         <div className="mx-auto max-w-[1440px] px-4 py-7 md:px-10 md:py-10">
-          <ModerationDashboard />
+          <ModerationDashboard generatedGraphicPersistenceEnabled={generatedGraphicPersistenceEnabled()} />
         </div>
       </div>
     </main>

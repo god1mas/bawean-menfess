@@ -20,7 +20,7 @@ function saveBlob(blob: Blob, name: string) {
 }
 
 export function InstagramGraphicEditor({
-  id, version, message, category, status, hasPhoto, onClose,
+  id, version, message, category, status, hasPhoto, persistenceEnabled, onClose,
 }: {
   id: string;
   version: number;
@@ -28,6 +28,7 @@ export function InstagramGraphicEditor({
   category: string;
   status: "PENDING" | "APPROVED" | "REJECTED" | "PUBLISHED";
   hasPhoto: boolean;
+  persistenceEnabled: boolean;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -139,7 +140,7 @@ export function InstagramGraphicEditor({
   }
 
   async function save() {
-    if (busy.current || dirty || !slides.length || status !== "APPROVED") return;
+    if (!persistenceEnabled || busy.current || dirty || !slides.length || status !== "APPROVED") return;
     busy.current = true;
     setLoading(true);
     setError(undefined);
@@ -158,7 +159,7 @@ export function InstagramGraphicEditor({
         ? await response.json() as { error?: string; count?: number }
         : null;
       if (!response.ok) throw new Error(body?.error ?? `Gagal menyimpan PNG (HTTP ${response.status}).`);
-      setSaveNotice(`${body?.count ?? slides.length} PNG tersimpan secara privat, maksimal 30 hari.`);
+      setSaveNotice(`${body?.count ?? slides.length} PNG tersimpan privat. Unduhan berakhir hari ke-30; cleanup dimulai hari ke-27.`);
     } catch (reason) {
       if (!active.signal.aborted) setError(reason instanceof Error ? reason.message : "Grafis belum dapat disimpan.");
     } finally {
@@ -236,7 +237,8 @@ export function InstagramGraphicEditor({
                 <button type="button" disabled={loading || dirty || status !== "APPROVED"} onClick={() => void download(false)} className="rounded-lg border border-bm-border bg-white px-3 py-2 text-xs font-bold text-bm-brand disabled:opacity-40">Unduh PNG ini</button>
                 <button type="button" disabled={loading || dirty || status !== "APPROVED"} onClick={() => void download(true)} className="rounded-lg border border-bm-border bg-white px-3 py-2 text-xs font-bold text-bm-brand disabled:opacity-40">Unduh semua ZIP</button>
               </div>
-              <button type="button" disabled={loading || dirty || status !== "APPROVED"} onClick={() => void save()} className="w-full rounded-lg bg-bm-brand px-3 py-2 text-xs font-bold text-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bm-brand">Generate &amp; Save privat</button>
+              <button type="button" disabled={!persistenceEnabled || loading || dirty || status !== "APPROVED"} onClick={() => void save()} className="w-full rounded-lg bg-bm-brand px-3 py-2 text-xs font-bold text-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bm-brand">Generate &amp; Save privat</button>
+              {!persistenceEnabled ? <p role="status" className="text-xs text-bm-muted">Penyimpanan privat belum diaktifkan; unduhan PNG dan ZIP tetap tersedia.</p> : null}
             </>
           ) : <p className="grid min-h-72 place-items-center rounded-xl border border-dashed border-bm-border bg-white p-6 text-center text-sm text-bm-muted">Buat grafis untuk melihat pratinjau setiap slide.</p>}
         </div>

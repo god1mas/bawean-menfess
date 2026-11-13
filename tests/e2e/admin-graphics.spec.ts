@@ -32,6 +32,7 @@ test("authenticated administrator can preview a graphic and reach private PNG co
   await expect(page.getByRole("heading", { name: "PNG tersimpan" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Hapus PNG yang memenuhi syarat" })).toBeDisabled();
   await page.getByLabel("Ketik HAPUS SEMUA PNG untuk konfirmasi").fill("HAPUS SEMUA PNG");
-  await expect(page.getByRole("button", { name: "Hapus PNG yang memenuhi syarat" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Hapus PNG yang memenuhi syarat" })).toBeDisabled();
+  await expect(page.getByText("Bulk Delete belum diaktifkan.", { exact: false })).toBeVisible();
   // Do not start a destructive job in this browser smoke test.
 });

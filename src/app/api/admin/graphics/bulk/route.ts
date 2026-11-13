@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getAdminAuthorization } from "@/lib/admin-auth";
 import { allowedGraphicOrigin, graphicError, graphicPrivateHeaders, readBoundedGraphicJson } from "@/lib/admin-graphic-http";
 import { advanceBulkDelete, bulkDeleteStatus, GraphicConflict, startBulkDelete } from "@/lib/generated-graphic-service";
+import { generatedGraphicPersistenceEnabled } from "@/lib/generated-graphic-feature";
 
 const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("start"), confirmation: z.literal("HAPUS SEMUA PNG") }).strict(),
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const access = await getAdminAuthorization(request.headers);
   if (access.kind !== "authorized") return graphicError("Unauthorized.", access.kind === "unauthenticated" ? 401 : 403);
+  if (!generatedGraphicPersistenceEnabled()) return graphicError("Bulk Delete belum diaktifkan.", 503);
   if (!allowedGraphicOrigin(request)) return graphicError("Origin tidak diizinkan.", 403);
   const input = inputSchema.safeParse(await readBoundedGraphicJson(request, 512));
   if (!input.success) return graphicError("Konfirmasi penghapusan tidak valid.", 400);

@@ -334,7 +334,7 @@ async function readResponse<T>(response: Response): Promise<T> {
   return body;
 }
 
-export function ModerationDashboard() {
+export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false }: { generatedGraphicPersistenceEnabled?: boolean }) {
   const [data, setData] = useState<DashboardData>();
   const [detail, setDetail] = useState<Detail>();
   const [selectedId, setSelectedId] = useState<string>();
@@ -725,7 +725,7 @@ export function ModerationDashboard() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-        <SavedGraphicManager />
+        <SavedGraphicManager persistenceEnabled={generatedGraphicPersistenceEnabled} />
         <button
           type="button"
           disabled={loading}
@@ -930,6 +930,7 @@ export function ModerationDashboard() {
 
         <div className="space-y-6">
           <SubmissionDetail
+            generatedGraphicPersistenceEnabled={generatedGraphicPersistenceEnabled}
             detail={selectedDetail}
             preview={selectedQueuePreview}
             selected={Boolean(selectedId)}
@@ -994,6 +995,7 @@ function statusStyle(status: Status) {
 }
 
 export function SubmissionDetail({
+  generatedGraphicPersistenceEnabled = false,
   detail,
   preview,
   selected,
@@ -1007,6 +1009,7 @@ export function SubmissionDetail({
   actionError,
   acting,
 }: {
+  generatedGraphicPersistenceEnabled?: boolean;
   detail?: Detail;
   preview?: QueueItem;
   selected: boolean;
@@ -1248,6 +1251,7 @@ export function SubmissionDetail({
           category={displayItem.category.label}
           status={displayItem.status}
           hasPhoto={Boolean(displayItem.hasPhoto)}
+          persistenceEnabled={generatedGraphicPersistenceEnabled}
           onClose={() => setGraphicEditorId(undefined)}
         />
       ) : null}

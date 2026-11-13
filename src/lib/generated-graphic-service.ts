@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 
 export const GENERATED_BUCKET = "menfess-generated";
 export const GRAPHIC_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
+export const GRAPHIC_CLEANUP_LEAD_MS = 3 * 24 * 60 * 60 * 1_000;
 const CLAIM_STALE_MS = 15 * 60 * 1_000;
 const MAX_BATCH = 25;
 
@@ -168,6 +169,7 @@ type Candidate = { id: string; menfessId: string; objectPath: string; state: str
 
 async function removeCandidate(candidate: Candidate, actorUserId?: string, database: PrismaClient = prisma) {
   if (!validGeneratedPath(candidate.objectPath)) throw new Error("Invalid generated-image path.");
+  const claimedAt = new Date();
   const claimed = await database.$transaction(async (tx) => {
     const [parent] = await tx.$queryRaw<Array<{ held: boolean }>>`
       SELECT legal_hold_at IS NOT NULL AS held FROM app_private.menfess
@@ -180,7 +182,7 @@ async function removeCandidate(candidate: Candidate, actorUserId?: string, datab
         ...(candidate.state === "CLEANING" ? { updatedAt: { lt: new Date(Date.now() - CLAIM_STALE_MS) } } : {}),
         ...(candidate.state === "STAGED" ? { updatedAt: { lt: new Date(Date.now() - CLAIM_STALE_MS) } } : {}),
       },
-      data: { state: "CLEANING", updatedAt: new Date() },
+      data: { state: "CLEANING", updatedAt: claimedAt },
     });
     return result.count === 1;
   });
@@ -188,33 +190,35 @@ async function removeCandidate(candidate: Candidate, actorUserId?: string, datab
   try {
     const { error } = await storage().remove([candidate.objectPath]);
     if (error) throw error;
-    await database.$transaction(async (tx) => {
+    const recorded = await database.$transaction(async (tx) => {
       const updated = await tx.generatedGraphic.updateMany({
-        where: { id: candidate.id, state: "CLEANING" },
+        where: { id: candidate.id, state: "CLEANING", updatedAt: claimedAt },
         data: { state: "DELETED", deletedAt: new Date(), updatedAt: new Date(), lastErrorAt: null },
       });
-      if (updated.count !== 1) throw new Error("Generated-image deletion was not recorded.");
+      if (updated.count !== 1) return false;
       await tx.generatedGraphicAudit.create({
         data: { menfessId: candidate.menfessId, assetId: candidate.id,
           jobId: candidate.jobId, actorUserId, action: "DELETED" },
       });
+      return true;
     });
-    return "deleted" as const;
+    return recorded ? "deleted" as const : "skipped" as const;
   } catch {
     // A lost Storage response can mean the object is already gone. Retrying
     // remove against the same immutable key reconciles that ambiguity.
-    await database.$transaction(async (tx) => {
-      await tx.generatedGraphic.updateMany({
-        where: { id: candidate.id, state: "CLEANING" },
+    const recordedFailure = await database.$transaction(async (tx) => {
+      const updated = await tx.generatedGraphic.updateMany({
+        where: { id: candidate.id, state: "CLEANING", updatedAt: claimedAt },
         data: { state: "DELETE_PENDING", attempts: { increment: 1 },
           updatedAt: new Date(), lastErrorAt: new Date() },
       });
-      await tx.generatedGraphicAudit.create({
+      if (updated.count) await tx.generatedGraphicAudit.create({
         data: { menfessId: candidate.menfessId, assetId: candidate.id,
           jobId: candidate.jobId, actorUserId, action: "DELETE_FAILED" },
       });
+      return updated.count === 1;
     });
-    return "failed" as const;
+    return recordedFailure ? "failed" as const : "skipped" as const;
   }
 }
 
@@ -242,7 +246,32 @@ export async function reconcileGeneratedGraphics(limit = MAX_BATCH, jobId?: stri
     else if (result === "failed") failed += 1;
     else skipped += 1;
   }
-  return { queued: queued[0]?.queued ?? 0, deleted, failed, skipped };
+  return { queued: queued[0]?.queued ?? 0, deleted, failed, skipped, processed: candidates.length };
+}
+
+export async function generatedGraphicCleanupBacklog(database: PrismaClient = prisma) {
+  const now = new Date();
+  const unheld = { legalHoldAt: null };
+  const [eligible, overdue, heldExpired, retrying] = await Promise.all([
+    database.generatedGraphic.count({ where: {
+      menfess: unheld,
+      OR: [
+        { state: "ACTIVE", expiresAt: { lte: new Date(now.getTime() + GRAPHIC_CLEANUP_LEAD_MS) } },
+        { state: "DELETE_PENDING", OR: [{ lastErrorAt: null }, { lastErrorAt: { lt: new Date(now.getTime() - 5 * 60_000) } }] },
+        { state: { in: ["STAGED", "CLEANING"] }, updatedAt: { lt: new Date(now.getTime() - CLAIM_STALE_MS) } },
+      ],
+    } }),
+    database.generatedGraphic.count({ where: {
+      state: { not: "DELETED" }, expiresAt: { lte: now }, menfess: unheld,
+    } }),
+    database.generatedGraphic.count({ where: {
+      state: { not: "DELETED" }, expiresAt: { lte: now }, menfess: { legalHoldAt: { not: null } },
+    } }),
+    database.generatedGraphic.count({ where: {
+      state: "DELETE_PENDING", lastErrorAt: { not: null }, menfess: unheld,
+    } }),
+  ]);
+  return { eligible, overdue, heldExpired, retrying };
 }
 
 export async function startBulkDelete(actorUserId: string, database: PrismaClient = prisma) {

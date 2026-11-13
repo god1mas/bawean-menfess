@@ -6,6 +6,7 @@ import { acquireGraphicRenderSlot } from "@/lib/graphic-render-slot";
 import { isGraphicCategory, layoutGraphic, renderGraphicSlide } from "@/lib/instagram-graphic";
 import { downloadPhoto } from "@/lib/menfess-photo-service";
 import { GraphicConflict, listSavedGraphics, saveGeneratedSlides } from "@/lib/generated-graphic-service";
+import { generatedGraphicPersistenceEnabled } from "@/lib/generated-graphic-feature";
 import { prisma } from "@/lib/prisma";
 
 type Context = { params: Promise<{ id: string }> };
@@ -33,6 +34,7 @@ export async function GET(request: Request, { params }: Context) {
 export async function POST(request: Request, { params }: Context) {
   const access = await getAdminAuthorization(request.headers);
   if (access.kind !== "authorized") return graphicError("Unauthorized.", access.kind === "unauthenticated" ? 401 : 403);
+  if (!generatedGraphicPersistenceEnabled()) return graphicError("Penyimpanan PNG belum diaktifkan.", 503);
   if (!allowedGraphicOrigin(request)) return graphicError("Origin tidak diizinkan.", 403);
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) return graphicError("Kiriman tidak ditemukan.", 404);

@@ -13,6 +13,7 @@ describe("administrator graphic editor", () => {
       category: "Confess",
       status: "PENDING",
       hasPhoto: true,
+      persistenceEnabled: false,
       onClose: () => undefined,
     }));
     expect(markup).toContain("<dialog");

@@ -1,7 +1,7 @@
 # Instagram graphic generator — local implementation
 
-Status: **local implementation; not deployed**. The owner approved a 30-day
-generated-PNG retention policy on 13 November 2026. This approval does not
+Status: **local implementation; persistent save and Bulk Delete disabled by default; not deployed**. The owner approved a 30-day
+generated-PNG operational retention target on 13 November 2026. This approval does not
 authorize a Production migration, bucket creation, cron change, or deployment.
 
 ## Official templates
@@ -41,7 +41,12 @@ truncated. PNG and ZIP downloads require the menfess to remain APPROVED at
 request time and pass the same administrator authorization and version check.
 The download-only path still never persists PNGs. **Generate & Save** is a
 separate administrator action that writes to private Storage after a durable
-staging row has been created in PostgreSQL.
+staging row has been created in PostgreSQL. It and Bulk Delete require the
+server-only `GENERATED_GRAPHIC_PERSISTENCE_ENABLED=true` switch; the default
+is off, enforced in both UI and POST handlers. Do not turn it on before the
+private bucket, migration, cleanup schedule, and isolated real-Storage tests
+have been approved and verified. Existing cleanup and single-asset recovery
+remain callable when the switch is off.
 Publishing to Instagram remains manual. No sender or recipient fields are
 invented; only the message body is rendered. The source photo is retrieved
 through the existing authorized private-photo service. If an attached
@@ -90,16 +95,28 @@ tombstone. A failed or ambiguous Storage response returns to DELETE_PENDING
 and is retried. No Storage network call occurs in a database transaction.
 
 All PNGs receive `expires_at = created_at + 30 days`; private download is
-denied at expiry even if physical cleanup is delayed. The trigger queues
-ACTIVE rows immediately on REJECTED/PUBLISHED and after a hold is released
-when expired. A bounded cron pass queues expired assets and removes at most
-25 assets per invocation. The daily cron and transient Storage failures mean
-**the owner-approved 30-day physical maximum is not yet guaranteed by this
-implementation**. The daily cron processes at most 25 Storage removals per
-invocation, and Storage or cron outages can create a backlog. This is a
-Production-readiness blocker until the owner accepts a documented operational
-deletion SLA or a verified cleanup schedule and capacity can meet the strict
-maximum. Monitor expired ACTIVE/DELETE_PENDING/CLEANING rows and cron failures.
+denied at expiry even if physical cleanup is delayed. The database function
+queues eligible ACTIVE assets at day 27 (three days before expiry), while a
+REJECTED/PUBLISHED transition queues them immediately. Releasing a hold queues
+an asset if it is already at day 27 or terminal. A daily cron invocation
+processes up to four 25-object global batches, plus up to one 25-object open
+Bulk Delete job batch. It reports `eligible`, `overdue`, `heldExpired`, and
+`retrying` counts; an overdue, unheld backlog or deletion failure returns 503.
+PNG cleanup still runs if the separate sender-photo reconciliation fails;
+the overall endpoint returns 503 and reports that photo failure.
+Failures have a five-minute retry backoff and stale claims are reclaimed after
+15 minutes. A claim timestamp prevents an old worker from overwriting the
+result of a newer worker. Storage network calls occur outside transactions.
+
+The 30-day figure is a **target, not a guaranteed physical deletion SLA**.
+Daily scheduling, bounded batches, Vercel function duration, Deployment
+Protection, outages, and Storage failures can all delay physical removal.
+An error-free Storage API removal response is required before metadata
+becomes DELETED; whether an already-missing object returns such a response
+still needs a real isolated-Storage test. Alert on any non-held
+`overdue > 0`, repeated 503s, or a rising `eligible`/`retrying` count; the
+owner must investigate and re-run approved cleanup before backlog grows.
+Legal holds are excluded from automatic deletion and counted separately.
 Legal hold exempts assets until
 release. Hold acquisition is blocked while physical deletion is in flight;
 retry the hold when cleanup completes. Hold acquisition cancels a pending
@@ -122,6 +139,26 @@ enabled and SECURITY DEFINER functions have empty search paths and restricted
 EXECUTE grants. PostgreSQL rate-limit cleanup is opportunistic, not a strict
 storage bound.
 
+The production `vercel.json` declares `GET /api/internal/photo-cleanup` at
+03:00 UTC daily. Vercel sends `Authorization: Bearer <CRON_SECRET>` to the
+production endpoint; the handler rejects missing/short/incorrect secrets
+before any database or Storage work. Vercel's Cron Jobs support Deployment
+Protection, but this project's protected invocation has **not** been observed
+after deployment. Verify the scheduled request reaches the handler while
+Vercel Authentication remains enabled for all deployments. Do not disable
+protection or create an automation bypass merely to make cron pass. If the
+protected schedule does not reach the handler, stop persistence rollout and
+choose a separately approved secure scheduling mechanism. [Vercel Cron Jobs](https://vercel.com/docs/cron-jobs),
+[Vercel Deployment Protection](https://vercel.com/docs/deployment-protection).
+
+Real Supabase Storage operations remain **NOT VERIFIED**: the connected
+Supabase project is Production, and no separate test project/bucket was
+available. The local Supabase CLI was unavailable; a fetch attempt did not
+complete. A different application's local Supabase stack was deliberately
+not reused. PostgreSQL integration tests mock the Storage API and therefore
+cannot establish hosted Storage's missing-object, private access, upload,
+download, or partial-failure behavior. This blocks enabling persistence.
+
 ## Phase 4 deployment checklist (not authorized by this document)
 
 1. Verify the five pinned template hashes and the bundled font license.
@@ -138,16 +175,41 @@ storage bound.
    legal holds, concurrent save/deletion, partial Storage failures, bulk
    snapshots, and existing text-only/photo retention. Do not test against
    Production data.
-6. Obtain separate approval for Git commit/push, Production migration,
-   private bucket creation, protected deployment, and any cron frequency
-   change. Keep Vercel Authentication on. Apply the migration and verify
-   grants/triggers before deploying code that calls the new tables/functions.
-7. Before promotion, verify private bucket policies, server-only key,
-   no public object URLs, rate-limit response, admin save/download/bulk
-   behavior, and cleanup metrics on controlled test records. Establish an
-   alert/manual owner procedure for expired assets and Storage retries.
+6. In an **isolated** Supabase project or local Supabase stack, test a private
+   `menfess-generated` bucket with synthetic PNGs: service-role upload,
+   authorized server-side download, anonymous denial, delete/re-delete,
+   missing-object behavior, failed upload, failed delete, and retry. Never use
+   Production or another application's bucket for these tests.
+7. Obtain separate approval for Git push, Production migration, private bucket creation,
+   protected deployment, cron configuration, and enabling the persistence
+   switch. Keep Vercel Authentication on. Apply the migration and verify
+   grants/triggers before deploying code that calls new tables/functions.
+8. On a protected deployment, verify `CRON_SECRET` is Production-scoped,
+   the actual scheduled invocation reaches the handler, private bucket
+   policies and server-only key are correct, no public object URLs are used,
+   and save/download/bulk/cleanup work on synthetic records. Establish an
+   owner alert/manual retry procedure for `overdue > 0` and repeated failures.
+   Do not enable persistent save until all checks pass.
 
 ## Verification evidence (13 November 2026, local only)
+
+Phase 8 verification (latest local changes; no Production changes):
+
+- 131/131 unit tests PASS; 58/58 isolated PostgreSQL 17 integration tests
+  PASS; 10/10 authenticated local Chromium tests PASS. The integration suite
+  covers day-27 queueing, legal-hold release, stale-claim concurrency,
+  failed-delete retry, and original sender-photo/menfess preservation.
+- Prisma validation, TypeScript, standard ESLint, and `git diff --check` PASS.
+  Production build PASS with an HTTPS example origin and deliberately
+  unreachable local database URL. The first build attempt failed because
+  the development `.env.local` uses an HTTP Better Auth URL, which the
+  production configuration correctly rejects. No Production database query
+  was made by the successful build.
+- The PostgreSQL 17 integration runner applied the revised, unapplied
+  generated-graphics migration on a disposable local database. Its SHA-256
+  is `575745015c827aee1d88ce99c8b09303ec8915fac6060ab340753e81c5c6c8bd`.
+- Real isolated Supabase Storage and deployed protected cron invocation:
+  **NOT VERIFIED**. Persistence must remain disabled.
 
 - `npm run test -- --reporter=dot`: 125/125 unit tests passed after the final
   download-expiry guard and shared render-slot change, including save-route

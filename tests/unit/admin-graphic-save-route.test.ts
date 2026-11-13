@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/admin-auth", () => ({ getAdminAuthorization: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: { menfess: { findUnique: vi.fn() } } }));
@@ -27,6 +27,7 @@ const body = {
   draft: "Grafis uji terisolasi", expectedVersion: 1,
   photo: { show: false, scale: 1, horizontal: 0, vertical: 0 },
 };
+const previousPersistenceFlag = process.env.GENERATED_GRAPHIC_PERSISTENCE_ENABLED;
 function request() {
   return new Request(`http://localhost/api/admin/moderation/${id}/graphic/save`, {
     method: "POST", headers: { "Content-Type": "application/json", Origin: "http://localhost" },
@@ -35,8 +36,13 @@ function request() {
 }
 
 describe("administrator saved-graphic route", () => {
+  afterEach(() => {
+    if (previousPersistenceFlag === undefined) delete process.env.GENERATED_GRAPHIC_PERSISTENCE_ENABLED;
+    else process.env.GENERATED_GRAPHIC_PERSISTENCE_ENABLED = previousPersistenceFlag;
+  });
   beforeEach(() => {
     vi.resetAllMocks();
+    process.env.GENERATED_GRAPHIC_PERSISTENCE_ENABLED = "true";
     vi.mocked(getAdminAuthorization).mockResolvedValue({ kind: "authorized", user: { id: randomUUID(), name: "Admin" } });
     vi.mocked(prisma.menfess.findUnique).mockResolvedValue({
       status: "APPROVED", version: 1, category: { slug: "confess" }, photo: null,
@@ -47,6 +53,13 @@ describe("administrator saved-graphic route", () => {
     });
     vi.mocked(renderGraphicSlide).mockResolvedValue(Buffer.from([137, 80, 78, 71]));
     vi.mocked(saveGeneratedSlides).mockResolvedValue({ batchId: randomUUID(), count: 1, expiresAt: new Date() });
+  });
+
+  it("keeps persistent save disabled without explicit server configuration", async () => {
+    delete process.env.GENERATED_GRAPHIC_PERSISTENCE_ENABLED;
+    expect((await POST(request(), context)).status).toBe(503);
+    expect(prisma.menfess.findUnique).not.toHaveBeenCalled();
+    expect(saveGeneratedSlides).not.toHaveBeenCalled();
   });
 
   it("never renders or saves without an administrator session", async () => {

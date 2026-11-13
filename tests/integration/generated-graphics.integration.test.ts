@@ -10,7 +10,7 @@ vi.mock("@supabase/supabase-js", () => ({
     return { remove: storageMock.remove };
   } } }),
 }));
-import { advanceBulkDelete, startBulkDelete } from "../../src/lib/generated-graphic-service";
+import { advanceBulkDelete, generatedGraphicCleanupBacklog, reconcileGeneratedGraphics, startBulkDelete } from "../../src/lib/generated-graphic-service";
 
 const databaseName = "bawean_d1_test";
 function isolatedUrl(name: "POSTGRES_TEST_OWNER_URL" | "DATABASE_URL") {
@@ -43,7 +43,7 @@ describe("generated PNG migration on disposable PostgreSQL 17", () => {
     await Promise.all([owner.$disconnect(), runtime.$disconnect()]);
   });
 
-  async function fixture(expired = false) {
+  async function fixture(ageDays = 0) {
     const category = await owner.category.findFirstOrThrow({ where: { slug: "confess" } });
     const user = await owner.user.create({ data: {
       name: "Isolated PNG Test", email: `png-${randomUUID()}@example.invalid`, role: "admin",
@@ -53,9 +53,9 @@ describe("generated PNG migration on disposable PostgreSQL 17", () => {
       trackingCodeDigest: randomBytes(32), trackingCodeKeyVersion: 1,
       trackingUrlDigest: randomBytes(32), trackingUrlKeyVersion: 1,
     } });
-    const createdAt = new Date(Date.now() - (expired ? 31 : 0) * 86_400_000);
+    const createdAt = new Date(Date.now() - ageDays * 86_400_000);
     const graphicId = randomUUID();
-    await (expired ? owner : runtime).generatedGraphic.createMany({ data: [{
+    await (ageDays ? owner : runtime).generatedGraphic.createMany({ data: [{
       id: graphicId,
       menfessId: menfess.id, creatorUserId: user.id,
       batchId: randomUUID(), slideIndex: 0,
@@ -87,7 +87,7 @@ describe("generated PNG migration on disposable PostgreSQL 17", () => {
   });
 
   it("blocks cleanup under legal hold, requeues expired PNG on release, and preserves source data", async () => {
-    const { menfess, graphic } = await fixture(true);
+    const { menfess, graphic } = await fixture(31);
     await runtime.generatedGraphic.updateMany({ where: { id: graphic.id }, data: { state: "ACTIVE" } });
     await owner.$queryRaw`SELECT app_private.set_menfess_legal_hold(${menfess.id}::uuid, 'disposable test hold')::text`;
     const [held] = await runtime.$queryRaw<Array<{ queued: number }>>`
@@ -98,6 +98,36 @@ describe("generated PNG migration on disposable PostgreSQL 17", () => {
     await owner.$queryRaw`SELECT app_private.release_menfess_legal_hold(${menfess.id}::uuid)::text`;
     expect((await runtime.generatedGraphic.findUniqueOrThrow({ where: { id: graphic.id } })).state).toBe("DELETE_PENDING");
     expect(await owner.menfess.findUnique({ where: { id: menfess.id } })).not.toBeNull();
+  });
+
+  it("queues at day 27, leaves younger assets alone, and queues held assets on release", async () => {
+    const young = await fixture(26);
+    const due = await fixture(28);
+    const held = await fixture(28);
+    for (const row of [young, due, held]) {
+      await runtime.generatedGraphic.updateMany({ where: { id: row.graphic.id }, data: { state: "ACTIVE" } });
+    }
+    await owner.$queryRaw`SELECT app_private.set_menfess_legal_hold(${held.menfess.id}::uuid, 'isolated test hold')::text`;
+    await runtime.$queryRaw`SELECT app_private.queue_expired_graphics(100) AS queued`;
+    expect((await runtime.generatedGraphic.findUniqueOrThrow({ where: { id: young.graphic.id } })).state).toBe("ACTIVE");
+    expect((await runtime.generatedGraphic.findUniqueOrThrow({ where: { id: due.graphic.id } })).state).toBe("DELETE_PENDING");
+    expect((await runtime.generatedGraphic.findUniqueOrThrow({ where: { id: held.graphic.id } })).state).toBe("ACTIVE");
+    await owner.$queryRaw`SELECT app_private.release_menfess_legal_hold(${held.menfess.id}::uuid)::text`;
+    expect((await runtime.generatedGraphic.findUniqueOrThrow({ where: { id: held.graphic.id } })).state).toBe("DELETE_PENDING");
+  });
+
+  it("reports eligible, overdue, and held backlogs through the restricted runtime role", async () => {
+    const due = await fixture(28);
+    const overdue = await fixture(31);
+    const held = await fixture(31);
+    for (const row of [due, overdue, held]) {
+      await runtime.generatedGraphic.updateMany({ where: { id: row.graphic.id }, data: { state: "ACTIVE" } });
+    }
+    await owner.$queryRaw`SELECT app_private.set_menfess_legal_hold(${held.menfess.id}::uuid, 'isolated backlog hold')::text`;
+    const backlog = await generatedGraphicCleanupBacklog(runtime);
+    expect(backlog.eligible).toBeGreaterThanOrEqual(2);
+    expect(backlog.overdue).toBeGreaterThanOrEqual(1);
+    expect(backlog.heldExpired).toBeGreaterThanOrEqual(1);
   });
 
   it("queues a saved PNG on rejection and serializes deletion against a new legal hold", async () => {
@@ -177,5 +207,51 @@ describe("generated PNG migration on disposable PostgreSQL 17", () => {
     const audit = await owner.generatedGraphicAudit.findMany({ where: { jobId: job.jobId }, select: { action: true } });
     expect(audit.some((entry) => entry.action === "DELETE_FAILED")).toBe(true);
     expect(audit.some((entry) => entry.action === "DELETED")).toBe(true);
+  });
+
+  it("does not let a stale cleanup worker overwrite a newer claim or emit a false failure", async () => {
+    const { user, menfess, graphic } = await fixture();
+    const job = await owner.generatedGraphicJob.create({ data: { actorUserId: user.id, snapshotAt: new Date() } });
+    await runtime.generatedGraphic.updateMany({ where: { id: graphic.id }, data: { state: "DELETE_PENDING", jobId: job.id } });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    storageMock.remove.mockReset()
+      .mockImplementationOnce(async () => { await gate; return { error: null }; })
+      .mockResolvedValue({ error: null });
+
+    const first = reconcileGeneratedGraphics(1, job.id, user.id, runtime);
+    await vi.waitFor(() => expect(storageMock.remove).toHaveBeenCalledTimes(1));
+    await owner.generatedGraphic.updateMany({ where: { id: graphic.id, state: "CLEANING" },
+      data: { updatedAt: new Date(Date.now() - 16 * 60_000) } });
+    const second = await reconcileGeneratedGraphics(1, job.id, user.id, runtime);
+    release();
+    const superseded = await first;
+    expect(second.deleted).toBe(1);
+    expect(superseded).toMatchObject({ failed: 0, skipped: 1 });
+    expect((await runtime.generatedGraphic.findUniqueOrThrow({ where: { id: graphic.id } })).state).toBe("DELETED");
+    expect(await owner.menfess.findUnique({ where: { id: menfess.id } })).not.toBeNull();
+    expect(await owner.generatedGraphicAudit.count({ where: { assetId: graphic.id, action: "DELETE_FAILED" } })).toBe(0);
+    await owner.generatedGraphicJob.update({ where: { id: job.id }, data: { completedAt: new Date() } });
+  });
+
+  it("reconciles a missing generated object without touching sender photos or the menfess", async () => {
+    const { user, menfess, graphic } = await fixture();
+    const sourcePhoto = await owner.menfessPhoto.create({ data: {
+      menfessId: menfess.id, objectPath: `photos/${randomUUID()}.png`,
+      contentType: "image/png", byteSize: 4, contentSha256: randomBytes(32), state: "ATTACHED",
+    } });
+    const job = await owner.generatedGraphicJob.create({ data: { actorUserId: user.id, snapshotAt: new Date() } });
+    await runtime.generatedGraphic.updateMany({ where: { id: graphic.id }, data: { state: "DELETE_PENDING", jobId: job.id } });
+    // Supabase Storage may return an empty deleted-object list for an already
+    // absent path. This mock verifies the service's idempotent handling only;
+    // the real API response still needs an isolated Storage test.
+    storageMock.remove.mockReset().mockResolvedValue({ data: [], error: null });
+    const result = await reconcileGeneratedGraphics(1, job.id, user.id, runtime);
+    expect(result.deleted).toBe(1);
+    expect((await owner.generatedGraphic.findUniqueOrThrow({ where: { id: graphic.id } })).state).toBe("DELETED");
+    expect(await owner.menfessPhoto.findUnique({ where: { id: sourcePhoto.id } })).not.toBeNull();
+    expect(await owner.menfess.findUnique({ where: { id: menfess.id } })).not.toBeNull();
+    expect(storageMock.buckets.at(-1)).toBe("menfess-generated");
+    await owner.generatedGraphicJob.update({ where: { id: job.id }, data: { completedAt: new Date() } });
   });
 });

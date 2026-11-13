@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { reconcilePhotos } from "@/lib/menfess-photo-service";
-import { advanceBulkDelete, reconcileGeneratedGraphics } from "@/lib/generated-graphic-service";
+import { advanceBulkDelete, generatedGraphicCleanupBacklog, reconcileGeneratedGraphics } from "@/lib/generated-graphic-service";
 import { prisma } from "@/lib/prisma";
 
 function authorized(header: string | null) {
@@ -19,15 +19,37 @@ export async function GET(request: Request) {
     return new Response(null, { status: 401, headers });
   }
   try {
-    const photos = await reconcilePhotos();
-    const graphics = await reconcileGeneratedGraphics();
+    let photos: Awaited<ReturnType<typeof reconcilePhotos>> | null = null;
+    let photoCleanupFailed = false;
+    try {
+      photos = await reconcilePhotos();
+    } catch (error) {
+      photoCleanupFailed = true;
+      console.error("[photo-cleanup] Photo reconciliation failed", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
+    // Four bounded global passes drain at most 100 objects; advancing one
+    // existing bulk job may process another 25. Backlog remains observable.
+    const graphics = { queued: 0, deleted: 0, failed: 0, skipped: 0, processed: 0, passes: 0 };
+    for (let pass = 0; pass < 4; pass += 1) {
+      const batch = await reconcileGeneratedGraphics();
+      graphics.queued += batch.queued;
+      graphics.deleted += batch.deleted;
+      graphics.failed += batch.failed;
+      graphics.skipped += batch.skipped;
+      graphics.processed += batch.processed;
+      graphics.passes += 1;
+      if (batch.queued < 25 && batch.processed < 25) break;
+    }
     const openJob = await prisma.generatedGraphicJob.findFirst({
       where: { completedAt: null }, orderBy: { createdAt: "asc" },
       select: { id: true, actorUserId: true },
     });
     const bulk = openJob ? await advanceBulkDelete(openJob.id, openJob.actorUserId) : null;
-    return Response.json({ photos, graphics, bulk }, {
-      status: photos.failed || graphics.failed ? 503 : 200, headers,
+    const backlog = await generatedGraphicCleanupBacklog();
+    return Response.json({ photos, graphics, bulk, backlog }, {
+      status: photoCleanupFailed || photos?.failed || graphics.failed || backlog.overdue ? 503 : 200, headers,
     });
   } catch (error) {
     console.error("[photo-cleanup] Reconciliation failed", {

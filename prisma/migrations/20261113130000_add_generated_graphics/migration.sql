@@ -206,7 +206,8 @@ BEGIN
       UPDATE "app_private"."generated_graphic"
       SET "state" = 'DELETE_PENDING', "updated_at" = pg_catalog.clock_timestamp()
       WHERE "menfess_id" = NEW."id" AND "state" = 'ACTIVE'
-        AND (NEW."status" IN ('REJECTED','PUBLISHED') OR "expires_at" <= pg_catalog.clock_timestamp())
+        AND (NEW."status" IN ('REJECTED','PUBLISHED') OR
+             "expires_at" <= pg_catalog.clock_timestamp() + INTERVAL '3 days')
       RETURNING "id"
     LOOP
       INSERT INTO "app_private"."generated_graphic_audit" ("menfess_id", "asset_id", "action")
@@ -230,7 +231,9 @@ BEGIN
   WITH eligible AS MATERIALIZED (
     SELECT asset."id" FROM "app_private"."generated_graphic" AS asset
     JOIN "app_private"."menfess" AS menfess ON menfess."id" = asset."menfess_id"
-    WHERE asset."state" = 'ACTIVE' AND asset."expires_at" <= pg_catalog.clock_timestamp()
+    -- Queue at day 27 of the 30-day lifetime to leave a retry window.
+    WHERE asset."state" = 'ACTIVE'
+      AND asset."expires_at" <= pg_catalog.clock_timestamp() + INTERVAL '3 days'
       AND menfess."legal_hold_at" IS NULL
     ORDER BY asset."expires_at", asset."id" LIMIT batch_size
     FOR UPDATE OF menfess SKIP LOCKED

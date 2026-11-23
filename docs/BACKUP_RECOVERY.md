@@ -1,6 +1,6 @@
 # Bawean Menfess — backup and recovery preflight
 
-Status (24 November 2026): **synthetic streamed database encryption and restore verified;
+Status (24 November 2026): **Phase 12A local synthetic streamed encryption and restore verified;
 Production backup and restore not authorized or performed**. This document covers the application database
 before the download-only Instagram Graphic Generator migration. It is not an
 instruction to restore directly over the live database.
@@ -89,6 +89,61 @@ GPG homes from earlier exercises were deliberately left untouched because
 they were not uniquely tied to this run. No plaintext backup remained in the
 verified staging directory before cleanup.
 
+## Phase 12A local staging and final synthetic rehearsal
+
+The dedicated owner-controlled staging directory is
+`C:\Users\MyBook Z Series\AppData\Local\BaweanMenfess\Phase12A-Staging`,
+outside the repository. NTFS ACL inheritance is disabled; only
+`MYBOOKZSERIES\MyBook Z Series`, SYSTEM, and Administrators have explicit
+FullControl. Child archives inherited only those identities. At inspection,
+C: had **19.69 GiB free** and the machine had **15.75 GiB total / 3.28 GiB
+available RAM**. Recheck capacity before a real export. The separately
+reported Production database size (~12.3 MiB) is not a bound on Storage bytes
+or future growth. Volume encryption remains unverified, so plaintext
+Production archives must never be staged here.
+
+The cached digest-pinned Docker image provided server and `pg_dump` **17.11**;
+no image pull or hosted connection was needed. Native Windows PostgreSQL 17
+clients remain unavailable. The first synthetic attempt could not launch
+GPG agent with a long Windows `GNUPGHOME` path. Retrying with the same
+restricted directory through its verified `C:\Users\MYBOOK~1\...` alias for
+`TEMP`/`TMP` succeeded. Both archives and GPG temporary state stayed inside
+the owner-only staging area. The successful application stream was 114,384
+bytes, SHA-256 `740bf50b2605db076ec20868ff3cdeb2dd2bc2d958c7c92d9213073a2ab3b8cc`;
+its 17,795-byte encrypted file independently hashed to
+`dd1762482cedf991a0062f5931be4d3fb8572d58821d015f59338351536d93bf`.
+The migration-history stream was 2,975 bytes, SHA-256
+`046beb6758e93fcda057e2a0972faaeb7b3ef67691a78d0260e7b997d3141da5`;
+its 1,622-byte encrypted file hashed to
+`a39ad74ae0a05fcde1be6df7d0ae0122d1d5704291ec6b548aae782c72f3390c`.
+Decryption and isolated restore matched 15 application tables, 187 catalog
+objects, six *synthetic* Prisma-history rows, data digests, RLS, ownership,
+and effective privileges. The synthetic Storage table was excluded and the
+runtime role retained its restricted permissions. No plaintext `.dump` or
+`.sql` file was found under the staging directory. The failed attempt's
+partial encrypted file, both runs' GPG state, the two successful encrypted
+archives, and the two stopped network-isolated test containers were removed
+only after their exact identities and paths were checked. The restricted
+staging directory remains **empty** for a later separately approved export.
+
+This fixture includes the locally prepared generated-graphics migration but
+not the song-request migration; neither is yet applied to Production. It
+tests the backup tooling, not the exact current Production schema or data.
+
+The ignored local `DIRECT_URL` identifies the approved project-scoped
+migration-owner session-pooler endpoint (`postgres`, port 5432), but has
+`sslmode=require` and no root-CA URL parameter. **Never pass that URL directly
+to libpq backup tools.** For the future export, pin the exact verified host
+`aws-0-ap-southeast-1.pooler.supabase.com`, username
+`postgres.hqupjaaagwpafeuwyixe`, database `postgres`, `PGSSLMODE=verify-full`,
+`PGGSSENCMODE=disable` (so GSS cannot take precedence over TLS), and the
+committed Supabase Root 2021 CA mounted read-only into the client.
+The public CA certificate-DER SHA-256 is
+`80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA`;
+it contains no private key. `verify-full` enforces both CA-chain and hostname
+verification. The actual Production TLS handshake was intentionally **NOT
+TESTED** in this phase.
+
 ## Production prerequisites — separate approval required
 
 1. Identify the exact Supabase project `hqupjaaagwpafeuwyixe`, database
@@ -102,30 +157,27 @@ verified staging directory before cleanup.
    interactive credential, and archive-mount workflow. Do not use the
    transaction-pooler `bawean_app` runtime credential for a complete dump.
 2. Choose an owner-controlled destination **outside Git and the repository**.
-   The 24 November synthetic test used a dedicated directory under `%TEMP%`,
-   outside `C:\Project\bawean-menfess`, with Windows ACL inheritance disabled.
-   Explicit access was limited to the workstation owner, SYSTEM,
-   Administrators, and the current `CodexSandboxOffline` test identity. Child
-   archives inherited those four entries. This is suitable for **synthetic
-   encrypted artifacts only**; it is not owner-exclusive Production staging.
-   C: had **19.73 GiB free** at inspection, but Production database and Storage
-   sizes are **not verified**.
+   The earlier Phase 11B test used a `%TEMP%` directory that also admitted the
+   sandbox identity. Phase 12A established and tested the separate owner-only
+   staging location above. Its ACL and capacity are verified snapshots, not
+   proof that sufficient space will remain at export time.
    The archive can contain private menfess text, session tokens, password
    hashes, and tracking digests; treat it as highly sensitive even though
    plaintext tracking credentials are not stored in the database.
-   Measure them after read-only access is separately authorized. Reserve at
+   Re-measure them after read-only access is separately authorized. Reserve at
    least enough room for two archives, their encrypted package, a separate
    Storage export if needed, and an isolated restore; do not proceed merely
-   because the current free-space figure sounds large. For Production, create
-   a new owner-exclusive ACL-protected staging location and use a separately
-   reviewed streaming-encryption procedure. Volume encryption remains **NOT
+   because the current free-space figure sounds large. For Production, use
+   the owner-only staging location above and a separately reviewed
+   streaming-encryption procedure. Volume encryption remains **NOT
    VERIFIED** (`manage-bde -status C:` was denied previously). Do not place
    plaintext Production dumps there. No Production destination or offsite
    upload is approved by this document.
 3. The Git installation includes GnuPG 2.4.7, and synthetic AES-256
    encryption/decryption passed. Its binary is not individually Authenticode
-   signed; verify installer provenance and
-   owner-controlled pinentry before using it for real data. Use
+   signed; verify installer provenance and owner-controlled pinentry before
+   using it for real data. `pinentry-w32.exe` is installed, but an actual
+   owner-entered passphrase prompt has **not** been exercised. Use
    interactive passphrase entry, never a command argument, environment
    variable, source file, log, or chat message. Restrict ACLs, encrypt before
    any upload, and use an encrypted local volume if plaintext could be
@@ -175,6 +227,87 @@ SELECT roleid::regrole, member::regrole
   FROM pg_auth_members WHERE member = 'bawean_app'::regrole;
 ```
 
+**Owner-run export sequence, only after separate Production export approval.**
+Use Git Bash (binary-safe pipes), not Windows PowerShell 5.1's text pipeline.
+Reconfirm project, session-pooler host and user in the Supabase dashboard;
+stop if they differ from the pinned values below. Ensure the staging directory
+is empty, ACLs/capacity and CA fingerprint still match, no migration is in
+progress, and the owner can complete a GPG pinentry prompt. The command
+template below is prepared but has **not** been run against Production or
+with an owner-entered GPG passphrase. Do not treat it as a successful export
+until its live TLS preflight and isolated restore pass.
+
+```bash
+set -euo pipefail
+umask 077
+image='postgres@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24'
+stage='/c/Users/MYBOOK~1/AppData/Local/BaweanMenfess/Phase12A-Staging'
+test -d "$stage" && test -f certificates/supabase-prod-ca-2021.crt
+ca_hash="$(openssl x509 -in certificates/supabase-prod-ca-2021.crt -outform DER | sha256sum)"
+test "${ca_hash%% *}" = '807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa'
+export TEMP="$stage" TMP="$stage" GNUPGHOME="$stage/gnupg"
+mkdir -m 700 "$GNUPGHOME"
+ca_win="$(cygpath -w "$PWD/certificates/supabase-prod-ca-2021.crt")"
+run="$(mktemp -d "$stage/production-XXXXXXXX")"
+IFS= read -r -s -p 'Migration-owner database password: ' db_password
+printf '\n'
+db_client() {
+  printf '%s\n' "$db_password" |
+    docker run --rm -i --network bridge \
+      --mount "type=bind,source=$ca_win,target=/run/ca/supabase.crt,readonly" \
+      -e PGHOST=aws-0-ap-southeast-1.pooler.supabase.com \
+      -e PGPORT=5432 -e PGDATABASE=postgres \
+      -e PGUSER=postgres.hqupjaaagwpafeuwyixe \
+      -e PGSSLMODE=verify-full \
+      -e PGGSSENCMODE=disable \
+      -e PGSSLROOTCERT=/run/ca/supabase.crt \
+      -e PGCONNECT_TIMEOUT=10 \
+      "$image" sh -ceu 'IFS= read -r PGPASSWORD; export PGPASSWORD; exec "$@"' _ "$@"
+}
+db_client psql -X -w -v ON_ERROR_STOP=1 -c '\conninfo'
+db_client psql -X -w -v ON_ERROR_STOP=1 \
+  -c 'SELECT current_database(), current_user, current_setting('"'"'server_version'"'"');'
+db_client pg_dump -w -Fc --strict-names --lock-wait-timeout=5000 \
+  --schema=app_private |
+  gpg --quiet --pinentry-mode ask --no-symkey-cache --symmetric \
+    --cipher-algo AES256 --output "$run/application.dump.gpg"
+db_client pg_dump -w -Fc --strict-names --lock-wait-timeout=5000 \
+  --table=public._prisma_migrations |
+  gpg --quiet --pinentry-mode ask --no-symkey-cache --symmetric \
+    --cipher-algo AES256 --output "$run/migration-history.dump.gpg"
+unset db_password
+sha256sum "$run/application.dump.gpg" "$run/migration-history.dump.gpg"
+```
+
+The database password is read without terminal echo, stays in the owner's
+interactive shell memory, and is sent through Docker stdin to the temporary
+client process; it is not in Docker arguments, host environment, shell
+history, or an on-disk password file. GPG obtains each encryption passphrase
+through the owner's interactive Windows pinentry, not a command argument,
+environment variable, file, or agent chat. Do not use the synthetic script's
+loopback passphrase mode for real data. `set -o pipefail` makes a failed dump
+or encryption fail the command; on any failure, stop and retain/quarantine
+the unique run directory instead of using a partial archive. No plaintext
+dump is written to host or container disk. The Docker client receives only a
+read-only CA mount; if Docker file sharing or pinentry fails, stop without a
+plaintext fallback. The database password is present in the short-lived
+client process environment inside the isolated container; local Docker
+administrators are therefore part of the trusted boundary.
+The `TEMP`, `TMP`, and `GNUPGHOME` variables contain only non-secret paths to
+the restricted staging directory, never the passphrase; scope them to this
+interactive shell and stop its GPG agent after the verification rehearsal.
+
+After both pipelines succeed, independently hash the `.gpg` files, stream
+decrypt each into an offline `pg_restore --list`, and restore **copies** into
+an isolated PostgreSQL 17 database prepared with the needed non-secret role
+attributes. Compare the privately recorded source row counts, Prisma history,
+schema/function/trigger/RLS/grant inventory, and critical runtime permission
+checks. A canceled pinentry, failed TLS/hostname validation, failed restore,
+or inventory mismatch is a **stop condition** before migration. Confirm that
+the staging area contains only encrypted archives and GPG state; do not
+publish the integrity manifest if it contains private object names. This
+database procedure does not capture private Storage object bytes.
+
 The tested **synthetic** operation is two independent binary streams:
 
 ```text
@@ -203,9 +336,10 @@ Role passwords are not recoverable from this app-only archive; provision or
 rotate them through an approved secure procedure when restoring elsewhere.
 Keep the redacted, non-secret integrity manifest separate from sensitive
 contents or encrypt it as well. Verify decryption of a copy before considering
-the archive recoverable. Never upload plaintext dumps. Phase 11B verified
-GPG only with synthetic archives; the owner-operated passphrase, native
-client invocation, and Production staging destination remain unverified.
+the archive recoverable. Never upload plaintext dumps. Phase 12A verified
+GPG only with synthetic archives. Owner-operated passphrase entry, the live
+libpq TLS handshake, and restoration of a real encrypted backup remain
+unverified; the owner-only staging ACL and Docker client version are verified.
 
 The two archives intentionally exclude Supabase-managed `auth`, `storage`,
 and other platform schemas. They are suitable for an **application-scope**
@@ -334,6 +468,8 @@ Production backup or complete Storage recovery.
 
 References: [PostgreSQL 17 pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html),
 [pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html),
+[PostgreSQL 17 libpq SSL/hostname verification](https://www.postgresql.org/docs/17/libpq-ssl.html),
+[PostgreSQL 17 GSS-vs-SSL selection](https://www.postgresql.org/docs/17/libpq-connect.html),
 [Supabase database backup limitations](https://supabase.com/docs/guides/platform/backups),
 [Supabase Storage download](https://supabase.com/docs/reference/javascript/file-buckets-download),
 [Supabase Storage upload](https://supabase.com/docs/reference/javascript/file-buckets-upload),

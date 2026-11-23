@@ -14,7 +14,7 @@ import { ClientRequestError, requestJson } from "@/lib/client-json";
 import { MAX_PHOTO_BYTES } from "@/lib/menfess-photo-constants";
 
 type Category = { slug: string; label: string };
-type FieldErrors = Partial<Record<"category" | "message" | "consent" | "photo", string>>;
+type FieldErrors = Partial<Record<"category" | "message" | "songRequest" | "consent" | "photo", string>>;
 type SubmitSuccess = { trackingCode: string; trackingPath: string };
 
 function createSubmissionIdempotencyKey() {
@@ -33,17 +33,22 @@ export function SubmitForm() {
   const [categoryError, setCategoryError] = useState<string>();
   const [category, setCategory] = useState("");
   const [message, setMessage] = useState("");
+  const [songRequest, setSongRequest] = useState("");
   const [consent, setConsent] = useState(false);
   const [photo, setPhoto] = useState<File>();
   const [photoPreview, setPhotoPreview] = useState<string>();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [requestError, setRequestError] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [success, setSuccess] = useState<SubmitSuccess>();
   const successHeading = useRef<HTMLHeadingElement>(null);
   const idempotencyKey = useRef<string | undefined>(undefined);
   const photoInput = useRef<HTMLInputElement>(null);
   const previewUrl = useRef<string | undefined>(undefined);
+  const supportDialog = useRef<HTMLDialogElement>(null);
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const submitting = useRef(false);
 
   useEffect(() => () => {
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
@@ -111,14 +116,30 @@ export function SubmitForm() {
     }
   }, [success]);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    const dialog = supportDialog.current;
+    if (!dialog) return;
+    if (supportOpen && !dialog.open) dialog.showModal();
+    if (!supportOpen && dialog.open) dialog.close();
+  }, [supportOpen]);
+
+  function closeSupport() {
+    setSupportOpen(false);
+    window.setTimeout(() => submitButton.current?.focus(), 0);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting.current || pending || supportOpen) return;
     const nextErrors: FieldErrors = {};
 
     if (!category) nextErrors.category = "Pilih kategori terlebih dahulu.";
     if (!message.trim()) nextErrors.message = "Pesan menfess wajib diisi.";
     if (message.trim().length > 1_000) {
       nextErrors.message = "Pesan menfess maksimal 1.000 karakter.";
+    }
+    if (songRequest.trim().length > 150) {
+      nextErrors.songRequest = "Request lagu maksimal 150 karakter.";
     }
     if (!consent) {
       nextErrors.consent = "Persetujuan moderasi wajib diberikan.";
@@ -132,6 +153,20 @@ export function SubmitForm() {
       return;
     }
 
+    setSupportOpen(true);
+  }
+
+  async function sendMenfess(openSaweria: boolean) {
+    if (submitting.current) return;
+    submitting.current = true;
+    setSupportOpen(false);
+    if (openSaweria) {
+      try {
+        window.open("https://saweria.co/baweanmenfess", "_blank", "noopener,noreferrer");
+      } catch {
+        // Popup blocking must never block the free menfess submission.
+      }
+    }
     setPending(true);
 
     try {
@@ -140,6 +175,7 @@ export function SubmitForm() {
       if (form && photo) {
         form.set("category", category);
         form.set("message", message);
+        form.set("songRequest", songRequest.trim());
         form.set("consent", String(consent));
         form.set("idempotencyKey", idempotencyKey.current);
         form.set("photo", photo);
@@ -155,6 +191,7 @@ export function SubmitForm() {
           body: form ?? JSON.stringify({
             category,
             message,
+            songRequest: songRequest.trim(),
             consent,
             idempotencyKey: idempotencyKey.current,
           }),
@@ -181,6 +218,7 @@ export function SubmitForm() {
         setErrors({
           category: error.fields.category,
           message: error.fields.message,
+          songRequest: error.fields.songRequest,
           consent: error.fields.consent,
           photo: error.fields.photo,
         });
@@ -191,6 +229,7 @@ export function SubmitForm() {
           : "Menfess belum dapat dikirim. Coba lagi nanti.",
       );
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   }
@@ -203,6 +242,7 @@ export function SubmitForm() {
         onReset={() => {
           setCategory("");
           setMessage("");
+          setSongRequest("");
           setConsent(false);
           selectPhoto();
           if (photoInput.current) photoInput.current.value = "";
@@ -287,6 +327,36 @@ export function SubmitForm() {
       </div>
 
       <div>
+        <label htmlFor="song-request" className="text-sm font-bold text-bm-brand">
+          Request Lagu (Opsional)
+        </label>
+        <input
+          id="song-request"
+          name="songRequest"
+          type="text"
+          maxLength={150}
+          value={songRequest}
+          disabled={pending}
+          onChange={(event) => {
+            setSongRequest(event.target.value);
+            setErrors((current) => ({ ...current, songRequest: undefined }));
+          }}
+          aria-describedby="song-request-help song-request-error"
+          aria-invalid={Boolean(errors.songRequest)}
+          placeholder="Judul lagu — Nama artis"
+          className="mt-2 w-full rounded-xl border border-bm-border bg-[var(--bm-input-surface)] px-4 py-3 text-sm text-bm-text outline-none placeholder:text-[var(--bm-input-placeholder)] focus:border-bm-brand focus:ring-2 focus:ring-bm-brand/15"
+        />
+        <p id="song-request-help" className="mt-2 text-xs leading-5 text-bm-muted">
+          Biar menfess-mu makin dapet vibes-nya 🎶
+        </p>
+        {errors.songRequest ? (
+          <p id="song-request-error" className="mt-2 text-xs text-red-700" role="alert">
+            {errors.songRequest}
+          </p>
+        ) : null}
+      </div>
+
+      <div>
         <label htmlFor="menfess-photo" className="text-sm font-bold text-bm-brand">
           Foto (opsional)
         </label>
@@ -340,7 +410,7 @@ export function SubmitForm() {
             className="mt-0.5 size-5 shrink-0 accent-[var(--bm-bg-brand)]"
           />
           <span>
-            Saya memahami bahwa pesan, kategori, dan foto bila dipilih akan disimpan untuk moderasi,
+            Saya memahami bahwa pesan, kategori, request lagu, dan foto bila dipilih akan disimpan untuk moderasi,
             pesan dapat ditolak, dan persetujuan tidak menjamin publikasi. Saya
             telah membaca{" "}
             <Link
@@ -376,12 +446,57 @@ export function SubmitForm() {
       ) : null}
 
       <button
+        ref={submitButton}
         type="submit"
         disabled={pending || categories === null || categoriesUnavailable}
         className="w-full rounded-[14px] bg-bm-brand px-6 py-4 text-sm font-bold text-white transition-colors hover:bg-bm-deep focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-bm-brand disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
       >
         {pending ? "Mengirim..." : "Kirim Menfess →"}
       </button>
+      <dialog
+        ref={supportDialog}
+        aria-labelledby="support-title"
+        aria-describedby="support-description support-note"
+        onCancel={(event) => {
+          event.preventDefault();
+          closeSupport();
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) closeSupport();
+        }}
+        className="m-auto w-[min(92vw,30rem)] rounded-[22px] border border-bm-border bg-bm-page p-0 text-bm-text shadow-2xl backdrop:bg-bm-deep/65"
+      >
+        <div className="p-6 sm:p-8">
+          <h2 id="support-title" className="text-2xl font-extrabold text-bm-brand">
+            Traktir Admin? 👀
+          </h2>
+          <p id="support-description" className="mt-3 text-sm leading-6 text-bm-text">
+            Admin butuh bensin buat nampung drama se-Bawean 😭😂 Kalau mau traktir lewat Saweria, boleh banget! Tenang, nggak wajib kok.
+          </p>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <button
+              autoFocus
+              type="button"
+              disabled={pending}
+              onClick={() => void sendMenfess(true)}
+              className="rounded-xl bg-bm-brand px-5 py-3 text-sm font-bold text-white hover:bg-bm-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bm-brand disabled:opacity-55"
+            >
+              GASSS 🔥
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void sendMenfess(false)}
+              className="rounded-xl border border-bm-border bg-white px-5 py-3 text-sm font-bold text-bm-brand hover:bg-bm-mint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bm-brand disabled:opacity-55"
+            >
+              Lain Kali ya min
+            </button>
+          </div>
+          <p id="support-note" className="mt-4 text-xs leading-5 text-bm-muted">
+            Menfess tetap gratis, dukungan sepenuhnya sukarela.
+          </p>
+        </div>
+      </dialog>
       <p className="text-xs leading-5 text-bm-muted">
         Setelah mengirim, kamu akan mendapatkan dua kredensial pelacakan privat.
       </p>

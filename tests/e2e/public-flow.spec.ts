@@ -28,6 +28,7 @@ test("submits an anonymous menfess and copies its one-time credential", async ({
     expect(body).toEqual({
       category: "curhat",
       message: "Cerita anonim untuk pengujian.",
+      songRequest: "Lagu — Artis",
       consent: true,
       idempotencyKey: expect.stringMatching(/^bmi_[A-Za-z0-9_-]{43}$/),
     });
@@ -46,8 +47,11 @@ test("submits an anonymous menfess and copies its one-time credential", async ({
   await page.getByText("Curhat", { exact: true }).click();
   await expect(page.getByRole("radio", { name: "Curhat" })).toBeChecked();
   await page.getByLabel("Pesan Menfess").fill("Cerita anonim untuk pengujian.");
+  await page.getByLabel("Request Lagu (Opsional)").fill("  Lagu — Artis  ");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Kirim Menfess →" }).click();
+  await expect(page.getByRole("dialog", { name: "Traktir Admin? 👀" })).toBeVisible();
+  await page.getByRole("button", { name: "Lain Kali ya min" }).click();
 
   await expect(page.getByRole("heading", { name: "Menfess berhasil dikirim." })).toBeFocused();
   await expect(
@@ -71,6 +75,7 @@ test("shows accessible validation without submitting invalid form", async ({ pag
 
   await expect(page.getByText("Pilih kategori terlebih dahulu.")).toBeVisible();
   await expect(page.getByText("Pesan menfess wajib diisi.")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Traktir Admin? 👀" })).toHaveCount(0);
   expect(requests).toBe(0);
 });
 
@@ -99,7 +104,68 @@ test("previews, removes, and submits one optional photo as multipart", async ({ 
   await page.getByLabel("Pesan Menfess").fill("Foto uji untuk menfess.");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: /Kirim Menfess/ }).click();
+  await page.getByRole("button", { name: "Lain Kali ya min" }).click();
   await expect(page.getByRole("heading", { name: "Menfess berhasil dikirim." })).toBeVisible();
+});
+
+test("support modal can close without submission and GASSS still sends if the popup is blocked", async ({ page }) => {
+  let requests = 0;
+  await page.addInitScript(() => {
+    const scopedWindow = window as typeof window & { __saweriaOpen?: string[] };
+    window.open = ((url, target, features) => {
+      scopedWindow.__saweriaOpen = [String(url), String(target), String(features)];
+      return null;
+    }) as typeof window.open;
+  });
+  await page.route("**/api/public/menfess", async (route) => {
+    requests += 1;
+    await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ trackingCode, trackingPath: `/lacak#t=${trackingToken}` }) });
+  });
+  await page.goto("/kirim");
+  await page.getByText("Curhat", { exact: true }).click();
+  await page.getByLabel("Pesan Menfess").fill("Pesan tetap utuh.");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Kirim Menfess →" }).click();
+  await expect(page.getByRole("dialog", { name: "Traktir Admin? 👀" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "GASSS 🔥" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Traktir Admin? 👀" })).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Kirim Menfess →" })).toBeFocused();
+  await expect(page.getByLabel("Pesan Menfess")).toHaveValue("Pesan tetap utuh.");
+  expect(requests).toBe(0);
+
+  await page.getByRole("button", { name: "Kirim Menfess →" }).click();
+  await page.getByRole("button", { name: "GASSS 🔥" }).click();
+  expect(await page.evaluate(() => (window as typeof window & { __saweriaOpen?: string[] }).__saweriaOpen)).toEqual([
+    "https://saweria.co/baweanmenfess", "_blank", "noopener,noreferrer",
+  ]);
+  await expect(page.getByRole("heading", { name: "Menfess berhasil dikirim." })).toBeVisible();
+  expect(requests).toBe(1);
+});
+
+test("failed submission preserves input for retry and does not duplicate a successful request", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/api/public/menfess", async (route) => {
+    requests += 1;
+    await route.fulfill({ status: requests === 1 ? 503 : 201, contentType: "application/json", body: requests === 1
+      ? JSON.stringify({ code: "SERVICE_UNAVAILABLE", message: "Coba lagi nanti." })
+      : JSON.stringify({ trackingCode, trackingPath: `/lacak#t=${trackingToken}` }) });
+  });
+  await page.goto("/kirim");
+  await page.getByText("Curhat", { exact: true }).click();
+  await page.getByLabel("Pesan Menfess").fill("Pesan jangan hilang.");
+  await page.getByLabel("Request Lagu (Opsional)").fill("Lagu — Artis");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Kirim Menfess →" }).click();
+  await page.getByRole("button", { name: "Lain Kali ya min" }).dblclick();
+  await expect(page.getByText("Coba lagi nanti.")).toBeVisible();
+  await expect(page.getByLabel("Pesan Menfess")).toHaveValue("Pesan jangan hilang.");
+  await expect(page.getByLabel("Request Lagu (Opsional)")).toHaveValue("Lagu — Artis");
+  expect(requests).toBe(1);
+  await page.getByRole("button", { name: "Kirim Menfess →" }).click();
+  await page.getByRole("button", { name: "Lain Kali ya min" }).click();
+  await expect(page.getByRole("heading", { name: "Menfess berhasil dikirim." })).toBeVisible();
+  expect(requests).toBe(2);
 });
 
 test("looks up a private tracking link and removes the fragment", async ({ page }) => {

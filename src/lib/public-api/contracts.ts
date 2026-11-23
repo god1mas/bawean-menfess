@@ -16,6 +16,13 @@ export const submissionPayloadSchema = z
       .trim()
       .min(1, "Pesan menfess wajib diisi.")
       .max(1_000, "Pesan menfess maksimal 1.000 karakter."),
+    songRequest: z
+      .string()
+      .trim()
+      .max(150, "Request lagu maksimal 150 karakter.")
+      .optional()
+      .nullable()
+      .transform((value) => value || null),
     consent: z.literal(true, {
       error: "Persetujuan moderasi wajib diberikan.",
     }),

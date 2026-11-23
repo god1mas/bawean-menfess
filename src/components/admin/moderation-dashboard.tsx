@@ -17,6 +17,7 @@ type Category = { slug: string; label: string; isActive: boolean };
 export type QueueItem = {
   id: string;
   message: string;
+  songRequest?: string | null;
   status: Status;
   version: number;
   submittedAt: string;
@@ -1080,6 +1081,12 @@ export function SubmissionDetail({
           <div className="mt-5 max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-bm-border bg-[#fdfbf6] p-4 text-sm leading-7 text-bm-text">
             {displayItem.message}
           </div>
+          {displayItem.songRequest ? (
+            <p className="mt-3 break-words rounded-xl border border-bm-border bg-bm-admin-surface-soft px-4 py-3 text-sm text-bm-text">
+              <span className="font-bold text-bm-brand">Request lagu (manual Instagram): </span>
+              {displayItem.songRequest}
+            </p>
+          ) : null}
           {displayItem.hasPhoto && (displayItem.status === "PENDING" || displayItem.status === "APPROVED") ? (
             <AdminPhoto key={`${displayItem.id}:${displayItem.version}`} id={displayItem.id} />
           ) : null}

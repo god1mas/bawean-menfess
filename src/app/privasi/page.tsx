@@ -12,12 +12,13 @@ export default function PrivacyPage() {
       <p className="mt-5 text-sm leading-7 text-bm-muted">Layanan ini ditampilkan dengan nama komunitas Bawean Menfess. Nama tersebut bukan pernyataan bahwa identitas operator hukum atau seluruh kewajiban regulasi telah diverifikasi.</p>
       <section className="mt-8 text-sm leading-7 text-bm-muted"><h2 className="text-xl font-bold text-bm-brand">Data yang diproses</h2><ul className="mt-3 list-disc space-y-2 pl-5">
         <li>Pengunjung tidak perlu membuat akun untuk mengirim menfess.</li>
-        <li>Kategori, isi pesan, status, waktu, dan referensi publikasi bila ada disimpan untuk moderasi.</li>
+        <li>Kategori, isi pesan, request lagu opsional, status, waktu, dan referensi publikasi bila ada disimpan untuk moderasi. Request lagu hanya ditampilkan kepada administrator untuk pemilihan manual di Instagram.</li>
         <li>Jika kamu memilih foto, gambar diproses untuk menghapus metadata seperti lokasi, lalu disimpan sementara di penyimpanan privat. Administrator dapat melihat dan mengunduhnya untuk moderasi dan publikasi manual.</li>
         <li>Kode dan token pelacakan hanya disimpan sebagai digest HMAC berversi; simpan nilai asli karena layanan tidak dapat memulihkannya.</li>
         <li>Alamat jaringan diproses untuk menghasilkan digest HMAC pembatasan permintaan dan tidak disimpan sebagai alamat asli pada tabel pembatasan publik.</li>
         <li>Tindakan administrator dan catatan penghapusan publikasi disimpan untuk akuntabilitas.</li>
         <li>Akun dan sesi administrator dapat mencakup alamat jaringan serta user-agent untuk keamanan akses.</li>
+        <li>Pilihan mendukung melalui Saweria tidak disimpan oleh Bawean Menfess dan tidak memengaruhi moderasi atau prioritas publikasi.</li>
       </ul></section>
       <section className="mt-8 text-sm leading-7 text-bm-muted"><h2 className="text-xl font-bold text-bm-brand">Retensi yang ditargetkan</h2><ul className="mt-3 list-disc space-y-2 pl-5">
         <li>PENDING: 90 hari setelah dikirim.</li><li>APPROVED yang belum terbit: 90 hari setelah disetujui.</li><li>REJECTED: 90 hari setelah ditolak.</li><li>PUBLISHED: 365 hari setelah publikasi.</li>

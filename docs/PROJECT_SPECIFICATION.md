@@ -61,6 +61,14 @@ No additional staff roles or public user accounts are specified yet.
 
 - Approved categories: `Confess`, `Curhat`, `Ask BM`, `Connect`, and `Discuss`.
 - Menfess message is required and visually limited to 1,000 characters.
+- A sender may optionally request a song (up to 150 characters). The value is
+  stored with the menfess and shown only in administrator moderation detail so
+  an administrator may choose the song manually on Instagram. No audio is
+  embedded in generated graphics.
+- After valid form input, an optional Saweria support dialog offers either a
+  donation link or ordinary submission. Both choices submit through the same
+  moderation workflow. Donations are voluntary and never affect moderation,
+  approval, or publication priority; no payment data is collected.
 - The Figma submit form shows an optional pseudonym, but that field is not part
   of the original approved functional decisions. It remains unresolved and
   must not be persisted until product approval.

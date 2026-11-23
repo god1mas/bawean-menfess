@@ -126,6 +126,22 @@ describe("anonymous menfess PostgreSQL integration", () => {
     ).toBe(0);
   });
 
+  it("persists a nullable song request and keeps idempotent replay tied to its value", async () => {
+    const message = `${testPrefix} song request`;
+    const key = requestKey();
+    expect((await repository.submitMenfess("curhat", message, key, undefined, "Lagu — Artis")).kind).toBe("created");
+    const stored = await owner.menfess.findFirstOrThrow({ where: { message }, select: { id: true, songRequest: true } });
+    expect(stored.songRequest).toBe("Lagu — Artis");
+    await expect(runtime.menfess.update({ where: { id: stored.id }, data: { songRequest: "Tidak boleh diubah" } })).rejects.toThrow();
+    expect((await repository.submitMenfess("curhat", message, key, undefined, "Lagu — Artis")).kind).toBe("replayed");
+    expect((await repository.submitMenfess("curhat", message, key, undefined, "Lagu lain — Artis")).kind).toBe("idempotency-conflict");
+    expect(await owner.menfess.count({ where: { message } })).toBe(1);
+
+    const withoutSong = `${testPrefix} no song`;
+    expect((await repository.submitMenfess("curhat", withoutSong, requestKey())).kind).toBe("created");
+    expect((await owner.menfess.findFirstOrThrow({ where: { message: withoutSong }, select: { songRequest: true } })).songRequest).toBeNull();
+  });
+
   it("collapses concurrent retries while allowing intentional identical messages", async () => {
     const message = `${testPrefix} idempotent submission`;
     const sharedKey = requestKey();

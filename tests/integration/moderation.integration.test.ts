@@ -104,6 +104,18 @@ describe("moderation workflow on PostgreSQL 17", () => {
     return { id: menfess.id, photoId };
   }
 
+  it("shows a stored song request in the authorized moderation projection", async () => {
+    const message = `${prefix} song detail`;
+    const result = await publicRepository.submitMenfess(
+      "curhat", message, `bmi_${randomBytes(32).toString("base64url")}`,
+      undefined, "Lagu — Artis",
+    );
+    expect(result.kind).toBe("created");
+    const item = await owner.menfess.findFirstOrThrow({ where: { message }, select: { id: true } });
+    expect((await moderation.detail(item.id))?.songRequest).toBe("Lagu — Artis");
+    expect((await moderation.list({ page: 1, pageSize: 50, status: "PENDING", sort: "desc" })).items.find((row) => row.id === item.id)?.songRequest).toBe("Lagu — Artis");
+  });
+
   it("attaches one private photo and retains it until a terminal moderation commit", async () => {
     const photoId = randomUUID();
     const path = `photos/${randomUUID()}.png`;

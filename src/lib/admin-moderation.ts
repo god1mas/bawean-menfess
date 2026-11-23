@@ -117,6 +117,7 @@ export function createAdminModerationRepository(database: ModerationDatabase) {
           select: {
             id: true,
             message: true,
+            songRequest: true,
             status: true,
             version: true,
             submittedAt: true,
@@ -145,6 +146,7 @@ export function createAdminModerationRepository(database: ModerationDatabase) {
         select: {
           id: true,
           message: true,
+          songRequest: true,
           status: true,
           version: true,
           submittedAt: true,

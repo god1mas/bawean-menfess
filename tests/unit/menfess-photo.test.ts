@@ -12,10 +12,11 @@ async function image(format: "jpeg" | "png" | "webp" = "png") {
   return new File([Uint8Array.from(bytes)], `sender-location.${format}`, { type: mime });
 }
 
-function photoRequest(files: File[]) {
+function photoRequest(files: File[], songRequest?: string) {
   const form = new FormData();
   form.set("category", "curhat");
   form.set("message", "Menfess dengan foto.");
+  if (songRequest !== undefined) form.set("songRequest", songRequest);
   form.set("consent", "true");
   form.set("idempotencyKey", idempotencyKey);
   for (const file of files) form.append("photo", file);
@@ -65,12 +66,25 @@ describe("optional menfess photo", () => {
 
   it("submits one validated image without exposing its filename or bytes", async () => {
     const deps = dependencies();
-    const response = await createPhotoSubmissionHandler(deps)(photoRequest([await image()]));
+    const response = await createPhotoSubmissionHandler(deps)(photoRequest([await image()], "  Lagu — Artis  "));
     expect(response.status).toBe(201);
     expect(deps.stagePhoto).toHaveBeenCalledOnce();
     expect(deps.submitMenfess).toHaveBeenCalledOnce();
+    expect(deps.submitMenfess).toHaveBeenCalledWith(
+      "curhat", "Menfess dengan foto.", idempotencyKey,
+      expect.objectContaining({ id: "11111111-1111-4111-8111-111111111111" }),
+      "Lagu — Artis",
+    );
     expect(await response.text()).not.toContain("sender-location");
     expect(deps.discardStagedPhoto).not.toHaveBeenCalled();
+  });
+
+  it("rejects an oversized song before staging the photo", async () => {
+    const deps = dependencies();
+    const response = await createPhotoSubmissionHandler(deps)(photoRequest([await image()], "x".repeat(151)));
+    expect(response.status).toBe(400);
+    expect(deps.stagePhoto).not.toHaveBeenCalled();
+    expect(deps.submitMenfess).not.toHaveBeenCalled();
   });
 
   it("rejects a second photo and rate-limits before decoding", async () => {

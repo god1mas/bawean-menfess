@@ -94,6 +94,7 @@ export function createPublicMenfessRepository(database: PublicDatabase) {
       message: string,
       idempotencyKey: string,
       photo?: StagedPhoto,
+      songRequest?: string | null,
     ): Promise<SubmissionRepositoryResult> {
       const { trackingCodeKey, trackingUrlKey } = loadD2Secrets();
       const credentials = createTrackingCredentialPairForIdempotency(
@@ -107,11 +108,11 @@ export function createPublicMenfessRepository(database: PublicDatabase) {
           ? await database.$transaction(async (transaction) => {
               const rows = await transaction.$queryRaw<Array<{ id: string }>>`
                 INSERT INTO app_private.menfess (
-                  category_id, message, tracking_code_digest,
+                  category_id, message, song_request, tracking_code_digest,
                   tracking_code_key_version, tracking_url_digest,
                   tracking_url_key_version, updated_at
                 )
-                SELECT category.id, ${message}, ${credentials.trackingCodeDigest},
+                SELECT category.id, ${message}, ${songRequest ?? null}, ${credentials.trackingCodeDigest},
                   ${credentials.trackingCodeKeyVersion}::smallint,
                   ${credentials.trackingUrlDigest},
                   ${credentials.trackingUrlKeyVersion}::smallint,
@@ -132,6 +133,7 @@ export function createPublicMenfessRepository(database: PublicDatabase) {
             INSERT INTO app_private.menfess (
               category_id,
               message,
+              song_request,
               tracking_code_digest,
               tracking_code_key_version,
               tracking_url_digest,
@@ -141,6 +143,7 @@ export function createPublicMenfessRepository(database: PublicDatabase) {
             SELECT
               category.id,
               ${message},
+              ${songRequest ?? null},
               ${credentials.trackingCodeDigest},
               ${credentials.trackingCodeKeyVersion}::smallint,
               ${credentials.trackingUrlDigest},
@@ -161,10 +164,11 @@ export function createPublicMenfessRepository(database: PublicDatabase) {
         }
 
         const [existing] = await database.$queryRaw<
-          Array<{ message: string; category_slug: string; replayable: boolean; photo_digest: Uint8Array | null }>
+          Array<{ message: string; song_request: string | null; category_slug: string; replayable: boolean; photo_digest: Uint8Array | null }>
         >`
           SELECT
             menfess.message,
+            menfess.song_request,
             category.slug AS category_slug,
             menfess.submitted_at >= clock_timestamp() - INTERVAL '24 hours'
               AS replayable,
@@ -181,6 +185,7 @@ export function createPublicMenfessRepository(database: PublicDatabase) {
 
         return existing?.replayable === true &&
           existing.message === message &&
+          existing.song_request === (songRequest ?? null) &&
           existing.category_slug === categorySlug &&
           (photo
             ? existing.photo_digest !== null &&

@@ -104,6 +104,22 @@ describe("administrator dashboard anchor navigation", () => {
     expect(dashboardMarkup).not.toContain("Disetujui / tayang");
   });
 
+  it("shows the optional song only to the moderator as inert text", () => {
+    const markup = renderToStaticMarkup(createElement(SubmissionDetail, {
+      detail: { ...detailFixture, songRequest: "<img src=x onerror=alert(1)>" },
+      selected: true,
+      detailLoading: false,
+      reason: "",
+      onReasonChange: () => undefined,
+      onAction: () => undefined,
+      onRetry: () => undefined,
+      acting: false,
+    }));
+    expect(markup).toContain("Request lagu (manual Instagram)");
+    expect(markup).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(markup).not.toContain("<img src=x");
+  });
+
   it.each([
     ["APPROVE", "Setujui menfess ini?", "Ya, setujui"],
     ["REJECT", "Tolak menfess ini?", "Ya, tolak"],

@@ -32,6 +32,7 @@ export default function CommunityRulesPage() {
             <h2 className="text-xl font-bold text-bm-brand">Moderasi dan publikasi</h2>
             <ul className="mt-3 list-disc space-y-2 pl-5">
               <li>Semua kiriman ditinjau sebelum publikasi manual.</li>
+              <li>Dukungan sukarela melalui Saweria tidak memengaruhi moderasi, persetujuan, atau prioritas publikasi.</li>
               <li>Status PUBLISHED dicatat hanya setelah publikasi Instagram berhasil.</li>
               <li>Alasan penolakan internal tidak ditampilkan melalui pelacakan publik.</li>
               <li>Tidak ada proses banding anonim atau penyuntingan setelah pengiriman untuk MVP.</li>

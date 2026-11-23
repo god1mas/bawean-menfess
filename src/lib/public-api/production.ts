@@ -15,8 +15,8 @@ export const publicApiDependencies: PublicApiDependencies = {
   consumeRateLimit: (scope, digest, keyVersion) =>
     repository.consumeRateLimit(scope, digest, keyVersion),
   listActiveCategories: () => repository.listActiveCategories(),
-  submitMenfess: (categorySlug, message, idempotencyKey, photo) =>
-    repository.submitMenfess(categorySlug, message, idempotencyKey, photo),
+  submitMenfess: (categorySlug, message, idempotencyKey, photo, songRequest) =>
+    repository.submitMenfess(categorySlug, message, idempotencyKey, photo, songRequest),
   findPublicStatus: (rawCredential) =>
     repository.findPublicStatus(rawCredential),
 };

@@ -36,6 +36,7 @@ export type PublicApiDependencies = {
     message: string,
     idempotencyKey: string,
     photo?: StagedPhoto,
+    songRequest?: string | null,
   ) => Promise<SubmissionRepositoryResult>;
   findPublicStatus: (
     rawCredential: string,
@@ -120,7 +121,7 @@ export function createPhotoSubmissionHandler(dependencies: PhotoSubmissionDepend
       const body = await readMultipart(request);
       if (body.kind !== "form") return bodyError(body.kind);
       const form = body.value;
-      const allowed = new Set(["category", "message", "consent", "idempotencyKey", "photo"]);
+      const allowed = new Set(["category", "message", "songRequest", "consent", "idempotencyKey", "photo"]);
       if ([...form.keys()].some((key) => !allowed.has(key)) ||
         [...allowed].some((key) => form.getAll(key).length > 1)) {
         return json({ code: "VALIDATION_ERROR", message: "Formulir berisi data berulang atau tidak dikenal." }, { status: 400 });
@@ -128,6 +129,7 @@ export function createPhotoSubmissionHandler(dependencies: PhotoSubmissionDepend
       const parsed = submissionPayloadSchema.safeParse({
         category: form.get("category"),
         message: form.get("message"),
+        songRequest: form.get("songRequest"),
         consent: form.get("consent") === "true",
         idempotencyKey: form.get("idempotencyKey"),
       });
@@ -145,6 +147,7 @@ export function createPhotoSubmissionHandler(dependencies: PhotoSubmissionDepend
         parsed.data.message,
         parsed.data.idempotencyKey,
         photo && stagedId ? { id: stagedId, contentSha256: photo.contentSha256 } : undefined,
+        parsed.data.songRequest,
       );
       if (submission.kind !== "created" && stagedId) {
         // Reconciliation owns a failed delete. It must not turn an already
@@ -338,6 +341,8 @@ export function createSubmissionHandler(dependencies: PublicApiDependencies) {
         parsed.data.category,
         parsed.data.message,
         parsed.data.idempotencyKey,
+        undefined,
+        parsed.data.songRequest,
       );
 
       if (submission.kind === "category-unavailable") {

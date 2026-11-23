@@ -81,7 +81,40 @@ describe("anonymous submission handler", () => {
       "curhat",
       "Cerita yang aman untuk dimoderasi.",
       idempotencyKey,
+      undefined,
+      null,
     );
+  });
+
+  it("normalizes an optional song request and passes it to persistence", async () => {
+    const deps = dependencies();
+    const response = await createSubmissionHandler(deps)(
+      jsonRequest("/api/public/menfess", {
+        category: "curhat",
+        message: "Pesan valid.",
+        songRequest: "  Lagu Kita — Artis Bawean  ",
+        consent: true,
+        idempotencyKey,
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(deps.submitMenfess).toHaveBeenCalledWith(
+      "curhat", "Pesan valid.", idempotencyKey, undefined, "Lagu Kita — Artis Bawean",
+    );
+  });
+
+  it("rejects song requests longer than 150 characters without writing", async () => {
+    const deps = dependencies();
+    const response = await createSubmissionHandler(deps)(
+      jsonRequest("/api/public/menfess", {
+        category: "curhat", message: "Pesan valid.",
+        songRequest: "x".repeat(151), consent: true, idempotencyKey,
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect((await response.json()).fields.songRequest).toBe("Request lagu maksimal 150 karakter.");
+    expect(deps.submitMenfess).not.toHaveBeenCalled();
   });
 
   it("rejects administrative fields and does not execute database operations", async () => {

@@ -120,6 +120,7 @@ model Menfess {
   id                     String          @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
   categoryId             String          @map("category_id") @db.Uuid
   message                String          @db.VarChar(1000)
+  songRequest            String?         @map("song_request") @db.VarChar(150)
   trackingCodeDigest     Bytes           @unique @map("tracking_code_digest") @db.ByteA
   trackingCodeKeyVersion Int             @map("tracking_code_key_version") @db.SmallInt
   trackingUrlDigest      Bytes           @unique @map("tracking_url_digest") @db.ByteA

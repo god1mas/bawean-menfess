@@ -1,17 +1,26 @@
 // Isolated synthetic PostgreSQL 17 backup/restore exercise. Never reads .env.local.
-// Leaves its own stopped Docker container in place; no Docker resources are deleted.
-import { spawnSync } from "node:child_process";
+// No plaintext database dump is written to the host; this test leaves its own disposable artifacts for inspection.
+import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
-const container = `bawean-phase11a-${randomUUID().slice(0, 8)}`;
+const container = `bawean-phase11b-${randomUUID().slice(0, 8)}`;
 const postgresImage = "postgres@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24";
-const temp = mkdtempSync(join(tmpdir(), "bawean-phase11a-"));
+const stagingParent = realpathSync(process.env.BAWEAN_BACKUP_TEST_PARENT || tmpdir());
+const relativeToRepo = relative(realpathSync(process.cwd()), stagingParent);
+if (!relativeToRepo || (!relativeToRepo.startsWith("..") && !isAbsolute(relativeToRepo))) {
+  throw new Error("Synthetic backup staging must be outside the repository.");
+}
+const temp = mkdtempSync(join(stagingParent, "bawean-phase11b-"));
 const gpg = process.platform === "win32" && existsSync("C:\\Program Files\\Git\\usr\\bin\\gpg.exe")
   ? "C:\\Program Files\\Git\\usr\\bin\\gpg.exe" : "gpg";
-const gpgHome = mkdtempSync(join(temp, "gnupg-"));
+// Git for Windows GPG's agent needs a short, user-owned MSYS-compatible path.
+// This home contains only synthetic GPG state, never plaintext archives.
+const gpgHome = mkdtempSync(join(tmpdir(), "bawean-gpg-"));
 const gpgHomeEnv = process.platform === "win32"
   ? `/c/${gpgHome.slice(3).replaceAll("\\", "/")}` : gpgHome;
 const syntheticPassphrase = randomBytes(32).toString("hex");
@@ -46,14 +55,65 @@ function run(args, input) {
   return result.stdout;
 }
 
-function crypt(args) {
-  const result = spawnSync(gpg, ["--quiet", "--batch", "--pinentry-mode", "loopback",
-    "--passphrase-fd", "0", "--no-symkey-cache", ...args], {
-    env: { ...childEnv, GNUPGHOME: gpgHomeEnv },
-    input: `${syntheticPassphrase}\n`, encoding: "utf8",
+function start(command, args, env, stdio) {
+  const child = spawn(command, args, { cwd: process.cwd(), env, stdio });
+  let diagnostic = "";
+  child.stderr?.on("data", (chunk) => {
+    if (diagnostic.length < 500) diagnostic += chunk.toString("utf8").slice(0, 500 - diagnostic.length);
   });
-  if (result.error || result.status !== 0) {
-    throw new Error(`Synthetic GPG operation failed: ${result.error?.message || result.stderr?.trim() || "unknown error"}`);
+  const finished = new Promise((resolve, reject) => {
+    child.once("error", () => reject(new Error(`${command} could not start.`)));
+    child.once("close", (code) => code === 0 ? resolve() : reject(new Error(`${command} exited with code ${code}: ${diagnostic.trim()}`)));
+  });
+  return { child, finished };
+}
+
+function startGpg(args, stdout = "ignore") {
+  const result = start(gpg, ["--quiet", "--batch", "--pinentry-mode", "loopback",
+    "--passphrase-fd", "0", "--no-symkey-cache", ...args],
+  { ...childEnv, GNUPGHOME: gpgHomeEnv }, ["pipe", stdout, "pipe"]);
+  result.child.stdin.write(`${syntheticPassphrase}\n`);
+  return result;
+}
+
+function checksumStream() {
+  const hash = createHash("sha256");
+  let bytes = 0;
+  const stream = new Transform({
+    transform(chunk, _encoding, callback) {
+      hash.update(chunk);
+      bytes += chunk.length;
+      callback(null, chunk);
+    },
+  });
+  return { stream, result: () => ({ bytes, sha256: hash.digest("hex") }) };
+}
+
+async function encryptDump(label, select) {
+  const encryptedFile = join(temp, `${label}.dump.gpg`);
+  const dump = start("docker", ["exec", container, "pg_dump", "-U", "postgres", "-d", source,
+    "--format=custom", "--strict-names", "--lock-wait-timeout=5000", ...select],
+  childEnv, ["ignore", "pipe", "ignore"]);
+  const encryption = startGpg(["--symmetric", "--cipher-algo", "AES256", "--output", encryptedFile]);
+  const meter = checksumStream();
+  await Promise.all([pipeline(dump.child.stdout, meter.stream, encryption.child.stdin),
+    dump.finished, encryption.finished]);
+  return { ...meter.result(), encryptedBytes: statSync(encryptedFile).size,
+    encryptedSha256: digest(readFileSync(encryptedFile)), encryptedFile };
+}
+
+async function decryptAndRestore(archive) {
+  const decryption = startGpg(["--decrypt", "--output", "-", archive.encryptedFile], "pipe");
+  decryption.child.stdin.end();
+  const restore = start("docker", ["exec", "-i", container, "pg_restore", "-U", "postgres",
+    "-d", restored, "--exit-on-error", "--single-transaction"],
+  childEnv, ["pipe", "ignore", "pipe"]);
+  const meter = checksumStream();
+  await Promise.all([pipeline(decryption.child.stdout, meter.stream, restore.child.stdin),
+    decryption.finished, restore.finished]);
+  const restoredArchive = meter.result();
+  if (restoredArchive.sha256 !== archive.sha256 || restoredArchive.bytes !== archive.bytes) {
+    throw new Error("Decrypted archive integrity mismatch.");
   }
 }
 
@@ -242,33 +302,20 @@ try {
     { label: "migration-history", select: ["--table=public._prisma_migrations"] },
   ];
   const archiveEvidence = {};
+  const encryptedArchives = [];
   for (const archive of archives) {
-    const bytes = run(["exec", container, "pg_dump", "-U", "postgres", "-d", source,
-      "--format=custom", "--strict-names", "--lock-wait-timeout=5000", ...archive.select]);
-    const archiveFile = join(temp, `${archive.label}.dump`);
-    writeFileSync(archiveFile, bytes, { flag: "wx" });
-    const hostSha256 = digest(bytes);
-    const encryptedFile = `${archiveFile}.gpg`;
-    crypt(["--symmetric", "--cipher-algo", "AES256", "--output", encryptedFile, archiveFile]);
-    const decryptedFile = join(temp, `${archive.label}.decrypted.dump`);
-    crypt(["--decrypt", "--output", decryptedFile, encryptedFile]);
-    if (digest(readFileSync(decryptedFile)) !== hostSha256) {
-      throw new Error(`${archive.label} decryption checksum mismatch.`);
-    }
-    const containerPath = `/tmp/${archive.label}.dump`;
-    run(["cp", decryptedFile, `${container}:${containerPath}`]);
-    const copiedSha256 = run(["exec", container, "sha256sum", containerPath]).toString("utf8").split(" ")[0];
-    if (hostSha256 !== copiedSha256) throw new Error(`${archive.label} transfer checksum mismatch.`);
+    const result = await encryptDump(archive.label, archive.select);
+    encryptedArchives.push(result);
     archiveEvidence[archive.label] = {
-      bytes: statSync(archiveFile).size, sha256: hostSha256,
-      encryptedBytes: statSync(encryptedFile).size, encryption: "GPG AES-256 symmetric",
+      bytes: result.bytes, sha256: result.sha256,
+      encryptedBytes: result.encryptedBytes, encryptedSha256: result.encryptedSha256,
+      encryption: "GPG AES-256 symmetric",
       decryptionVerified: true,
     };
   }
   run(["exec", container, "createdb", "-U", "postgres", restored]);
-  for (const archive of archives) {
-    run(["exec", container, "pg_restore", "-U", "postgres", "-d", restored,
-      "--exit-on-error", "--single-transaction", `/tmp/${archive.label}.dump`]);
+  for (const archive of encryptedArchives) {
+    await decryptAndRestore(archive);
   }
   const after = inventory(restored);
   if (JSON.stringify(before.rows) !== JSON.stringify(after.rows)) throw new Error("Restored row inventory differs.");
@@ -308,7 +355,7 @@ try {
     appObjectCount: after.objectCount,
     expectedRows: { menfess: 1, menfessPhoto: 1, generatedGraphic: 1, prismaMigrations: 6 },
     dataAndCatalogMatch: true, storageObjectsExcluded: true, leastPrivilegeAndFunction: true,
-    temporaryDirectory: temp, stoppedContainer: container,
+    temporaryDirectory: temp, gpgHome, stoppedContainer: container,
   }, null, 2));
 } catch (error) {
   console.error(error instanceof Error ? error.message : "Backup/restore smoke test failed.");

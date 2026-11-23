@@ -1,6 +1,6 @@
 # Bawean Menfess — backup and recovery preflight
 
-Status (13 November 2026): **synthetic database encryption and restore verified;
+Status (24 November 2026): **synthetic streamed database encryption and restore verified;
 Production backup and restore not authorized or performed**. This document covers the application database
 before the download-only Instagram Graphic Generator migration. It is not an
 instruction to restore directly over the live database.
@@ -51,56 +51,85 @@ prevent migrations during both dumps. Application rows within the first
 archive have one consistent `pg_dump` snapshot. Storage API bytes remain a
 separate consistency domain.
 
-Phase 11B repeated the synthetic exercise with Git for Windows GnuPG **2.4.7**.
-The script generated a one-run, 32-byte random test passphrase in memory,
-passed it to GPG through standard input, encrypted each custom-format archive
-with AES-256, decrypted each to a distinct file, checked plaintext SHA-256
-against the source and container transfer, and restored from decrypted copies.
-The final pinned-image run passed on PostgreSQL 17.11: application archive
-114,388 bytes (SHA-256
-`8e780eda7822a2c71b1b89e08e94d1123a675db7e0ae9ad9efeedc19306e3433`),
-history archive 2,975 bytes (SHA-256
-`a2322602b798b0fa6b91b95608e81b0ee3c410e05a9dc68440436588e6209f0e`).
-The encrypted files were 17,837 and 1,668 bytes, respectively. Archive hashes
-vary between runs. The script passes only a small OS-environment allowlist to
-subprocesses; it does not read `.env.local` or hosted credentials. This proves
-the synthetic path, **not** recovery of any Production backup. Git's bundled
-GPG binary is not individually Authenticode signed; its installation
-provenance still needs owner confirmation before handling real data.
+An earlier Phase 11B exercise used temporary plaintext files. The finalized
+synthetic script instead streams `pg_dump -Fc` output directly into Git for
+Windows GnuPG **2.4.7** with AES-256, then streams decrypted bytes directly
+into `pg_restore --exit-on-error --single-transaction`. It generates a one-run
+32-byte random test passphrase in memory and sends it through a pipe, never
+the process command line. No plaintext dump is written to the host or copied
+into the container. Source and decrypted byte counts and SHA-256 match before
+the restored database is accepted. This synthetic passphrase mechanism is
+**not** a Production passphrase procedure.
+
+The final 24 November run passed with the cached, digest-pinned PostgreSQL
+**17.11** image. Application archive: 114,383 plaintext-stream bytes, SHA-256
+`e090ce2d413d6cfc6c929b95c5dd61b4374fb883279bb50565a90d1b03a24385`;
+encrypted file: 17,797 bytes, SHA-256
+`19401bc6c654276fa7ad3350e1c06ff793f34cf580ee9438421daf5892bc68de`.
+Migration-history archive: 2,979 plaintext-stream bytes, SHA-256
+`b61e4ca8e7445e282a499c30303f06be9466631cf5d60a20a20bd4b7bcb5b846`;
+encrypted file: 1,630 bytes, SHA-256
+`06f617c6973e6d392515631a2220d7ca39f7fe939ddb6d2b2b1bf661e11f161a`.
+An independent host hash check matched both encrypted hashes; the staging
+directory contained **only** the two `.gpg` files. The restore comparison
+matched all 15 application tables, 187 catalog objects (including functions,
+triggers, constraints, indexes, enums and policies), six Prisma migration
+rows, data digests, RLS flags, ownership, effective table/column rights, and
+the least-privilege runtime checks. The synthetic sender-photo metadata and
+generated graphic were retained; the synthetic `storage.objects` table was
+excluded. Archive hashes vary between runs. The script inherits only an
+OS-environment allowlist, not `.env.local` or hosted credentials. This proves
+the synthetic path, **not** recovery of any Production backup.
+
+After verification, only the exact final-run archive directory, its separate
+GPG home (agent sockets and synthetic keyring state), the empty staging parent,
+and its stopped Docker container were removed. Path containment, contents,
+and container identity/status were checked first. Older stopped containers and
+GPG homes from earlier exercises were deliberately left untouched because
+they were not uniquely tied to this run. No plaintext backup remained in the
+verified staging directory before cleanup.
 
 ## Production prerequisites — separate approval required
 
 1. Identify the exact Supabase project `hqupjaaagwpafeuwyixe`, database
    `postgres`, migration-owner session/direct connection, and pinned CA. Use
    native PostgreSQL **17** `psql`, `pg_dump`, and `pg_restore` where possible.
-   They are **not installed in this workstation's PATH**; the local exercise
-   used cached Docker `postgres:17-alpine` tools. Before a Production export,
+   They are **not installed in this workstation's PATH or the checked standard
+   PostgreSQL 17 installation path**; the local exercise used cached Docker
+   `postgres:17-alpine` tools. Before a Production export,
    either install and verify trusted native PostgreSQL 17 client binaries or
    separately validate the pinned Docker client with the exact TLS,
    interactive credential, and archive-mount workflow. Do not use the
    transaction-pooler `bawean_app` runtime credential for a complete dump.
-2. Choose an owner-controlled, encrypted destination **outside Git and the
-   repository**. On this workstation, C: had about **11.08 GiB free** at
-   inspection; Production database and Storage sizes are **not verified**.
+2. Choose an owner-controlled destination **outside Git and the repository**.
+   The 24 November synthetic test used a dedicated directory under `%TEMP%`,
+   outside `C:\Project\bawean-menfess`, with Windows ACL inheritance disabled.
+   Explicit access was limited to the workstation owner, SYSTEM,
+   Administrators, and the current `CodexSandboxOffline` test identity. Child
+   archives inherited those four entries. This is suitable for **synthetic
+   encrypted artifacts only**; it is not owner-exclusive Production staging.
+   C: had **19.73 GiB free** at inspection, but Production database and Storage
+   sizes are **not verified**.
    The archive can contain private menfess text, session tokens, password
    hashes, and tracking digests; treat it as highly sensitive even though
    plaintext tracking credentials are not stored in the database.
    Measure them after read-only access is separately authorized. Reserve at
    least enough room for two archives, their encrypted package, a separate
    Storage export if needed, and an isolated restore; do not proceed merely
-   because the current free-space figure sounds large. A candidate staging
-   location is an owner-controlled directory under `%LOCALAPPDATA%` outside
-   the repository, but its volume-encryption state could not be verified:
-   `manage-bde -status C:` was denied even on a read-only attempt. Do not put
-   plaintext Production dumps there until encryption-at-rest and ACLs are
-   verified, or use a reviewed streaming-encryption procedure. No destination
-   or offsite upload is approved by this document.
+   because the current free-space figure sounds large. For Production, create
+   a new owner-exclusive ACL-protected staging location and use a separately
+   reviewed streaming-encryption procedure. Volume encryption remains **NOT
+   VERIFIED** (`manage-bde -status C:` was denied previously). Do not place
+   plaintext Production dumps there. No Production destination or offsite
+   upload is approved by this document.
 3. The Git installation includes GnuPG 2.4.7, and synthetic AES-256
-   encryption/decryption passed. Verify the installed binary's provenance and
+   encryption/decryption passed. Its binary is not individually Authenticode
+   signed; verify installer provenance and
    owner-controlled pinentry before using it for real data. Use
    interactive passphrase entry, never a command argument, environment
-   variable, source file, log, or chat message. Keep the scratch directory on
-   an encrypted local volume, restrict ACLs, and encrypt before any upload.
+   variable, source file, log, or chat message. Restrict ACLs, encrypt before
+   any upload, and use an encrypted local volume if plaintext could be
+   materialized.
    Losing the passphrase can make recovery impossible. The synthetic script's
    program-generated passphrase is **not** a Production passphrase method;
    the Production owner must enter and retain their own passphrase securely.
@@ -146,37 +175,37 @@ SELECT roleid::regrole, member::regrole
   FROM pg_auth_members WHERE member = 'bawean_app'::regrole;
 ```
 
-In a private directory outside the repository, run the equivalent of:
+The tested **synthetic** operation is two independent binary streams:
 
 ```text
-pg_dump -W -Fc --strict-names --lock-wait-timeout=5000 \
-  --schema=app_private --file=<private-dir>/application.dump
-pg_dump -W -Fc --strict-names --lock-wait-timeout=5000 \
-  --table=public._prisma_migrations --file=<private-dir>/migration-history.dump
-pg_restore --list <private-dir>/application.dump
-pg_restore --list <private-dir>/migration-history.dump
+pg_dump -W -Fc --strict-names --lock-wait-timeout=5000 --schema=app_private
+  [binary stdout] -> GPG AES-256 [binary stdin] -> application.dump.gpg
+pg_dump -W -Fc --strict-names --lock-wait-timeout=5000 --table=public._prisma_migrations
+  [binary stdout] -> GPG AES-256 [binary stdin] -> migration-history.dump.gpg
 ```
 
-On PowerShell, put each command on one line instead of using the displayed
-Unix-style continuation marker. Confirm the first archive lists the schema,
-tables, data, functions, triggers, policies, and ACL entries; confirm the
-second lists the Prisma table and data. Compute SHA-256 for both archives,
-record tool/server versions and non-sensitive counts, then package and
-encrypt the archives plus a redacted manifest. Do not log dump output. Do
-not invoke `pg_dumpall --globals-only`: it would collect unrelated
+These are flow diagrams, **not copy-pasteable shell commands**. Do not use a
+PowerShell version that converts binary pipeline data to text, and do not
+adapt the synthetic script's in-memory passphrase to real data. Before an
+authorized Production export, separately verify a byte-preserving native
+PostgreSQL 17 client/GPG invocation with owner-controlled interactive
+pinentry, certificate-verified TLS, and a restore into an isolated target.
+If that invocation cannot be proven, stop: no plaintext-file fallback is
+approved by this procedure. Record encrypted-file SHA-256 and archive byte
+counts privately. Decrypt to `pg_restore --list` and then restore a copy to
+inspect schema, tables, data, functions, triggers, policies, and ACL entries;
+never treat an encrypted file's presence alone as proof of recoverability.
+Do not log dump output or invoke `pg_dumpall --globals-only`: that would collect unrelated
 Supabase-managed roles and potentially sensitive role authentication data.
 Instead, separately record `bawean_app`'s non-secret attributes, memberships,
 schema privileges, and effective grants using read-only catalog queries.
 Role passwords are not recoverable from this app-only archive; provision or
 rotate them through an approved secure procedure when restoring elsewhere.
-With an installed, owner-verified GPG client, package the two dump files and
-manifest on encrypted scratch storage and run the equivalent of
-`gpg --symmetric --cipher-algo AES256 --no-symkey-cache --output <archive>.gpg
-<package>.tar` using **interactive** passphrase entry. Verify decryption of
-a copy before considering the archive recoverable. Do not upload plaintext
-dumps or the unencrypted package; do not keep them longer than the approved
-secure-handling window. Phase 11B verified GPG only with synthetic archives;
-the owner-operated passphrase and destination remain unverified.
+Keep the redacted, non-secret integrity manifest separate from sensitive
+contents or encrypt it as well. Verify decryption of a copy before considering
+the archive recoverable. Never upload plaintext dumps. Phase 11B verified
+GPG only with synthetic archives; the owner-operated passphrase, native
+client invocation, and Production staging destination remain unverified.
 
 The two archives intentionally exclude Supabase-managed `auth`, `storage`,
 and other platform schemas. They are suitable for an **application-scope**
@@ -222,8 +251,9 @@ Never copy original photos into a public bucket or a repository artifact.
 
 ## Recovery rehearsal and failure handling
 
-After a separately authorized Production backup, decrypt **a copy** in a
-disposable PostgreSQL 17 environment. Pre-provision only the required roles:
+After a separately authorized Production backup, stream-decrypt **a copy**
+directly into a disposable PostgreSQL 17 restore environment, without writing
+host plaintext. Pre-provision only the required roles:
 `postgres` owner and the reviewed non-owner `bawean_app` attributes; provide
 the Supabase managed `anon`, `authenticated`, and `service_role` equivalents
 needed for ACL replay. Apply `pg_restore --exit-on-error --single-transaction`
@@ -294,8 +324,10 @@ SELECT has_schema_privilege('bawean_app', 'app_private', 'USAGE') AS schema_usag
        has_function_privilege('bawean_app', 'app_private.consume_graphic_render_limit(uuid)', 'EXECUTE') AS limiter_execute;
 ```
 
-**Approval boundary:** this Phase 11A authorizes local synthetic tests and
-documentation only. A later Production backup/export, Storage export,
+**Approval boundary:** this Phase 11B authorizes local synthetic tests and
+documentation only. Approval Gate A requires separately scoped authorization
+before **any** Production access; this document does not grant that access.
+A later Production backup/export, Storage export,
 Production migration, push, deployment, or restore each requires its own
 explicit authorization. The local restore PASS does not certify a recoverable
 Production backup or complete Storage recovery.

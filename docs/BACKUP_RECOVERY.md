@@ -1,13 +1,133 @@
 # Bawean Menfess — backup and recovery preflight
 
-Status (24 November 2026): **Phase 12B.2 shared-snapshot synthetic backup/restore
-verified; the previous Production attempt remains BLOCKED and produced no
-recoverable archive.** A fresh owner authorization is required before any
-Production retry. This document covers the application database
-before the download-only Instagram Graphic Generator migration. It is not an
-instruction to restore directly over the live database.
+Status (25 November 2026): **Phase 12C refreshed Production application-database
+backup and isolated PostgreSQL 17.11 restore verified; revised Approval Gate B
+subsequently applied the two approved migrations. Awaiting Gate C release review.**
+The older Phase 12B.3 archive set remains intact. This document
+covers the application database before the download-only Instagram Graphic
+Generator migration. It is not an instruction
+to restore directly over the live database. No Production migration is
+authorized by this backup or this document.
 
-## Phase 12B authorized attempt — blocked, no recoverable backup
+## Prior Phase 12B.3 Production backup (preserved)
+
+The separately authorized Phase 12B.3 run used one held PostgreSQL snapshot
+for both `app_private` and `public._prisma_migrations`. Each binary dump was
+streamed directly into GPG AES-256 encryption; no plaintext dump was written
+to the host. Both subprocess pipelines completed, the encrypted SHA-256 hashes
+matched the run manifest, and both archives decrypted and restored into an
+isolated PostgreSQL 17.11 database. The restore verified 11 application tables,
+6 migration-history rows with no unresolved migration, 248 menfess, 1 admin,
+RLS, triggers, functions, constraints, representative grants, and runtime-role
+restrictions. The manifest filename/state `PENDING_ISOLATED_RESTORE` records
+the runner's pre-restore handoff, not the final result; the subsequent isolated
+restore PASS supersedes that provisional label. Do not edit the manifest to
+retroactively imply the runner verified its own restore.
+
+This prior archive set remains in the owner-restricted local Phase 12A staging
+directory, outside this repository, at
+`production-INCOMPLETE-agDkS9`:
+
+| Archive | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `application.dump.gpg` | 94,623 | `08bbe49b64515d0d5ca43903eff7f0c3be4861ee6181a9386fcddbaa9c63d1e0` |
+| `migration-history.dump.gpg` | 2,469 | `e91f753bb130f970b798d2dc9114541f061f45df3d18a30fb8e9c5e90d9beca9` |
+
+On 25 November the prior files were rehashed and matched their manifest.
+They were not moved, overwritten, or deleted during the Phase 12C refresh.
+
+## Phase 12C refreshed Production backup (verified)
+
+The owner separately authorized **one** new Production export attempt. The
+unchanged runner at commit `a24bd196441ec86927161909af5974178b28171d`
+created a separate unique run directory outside the repository:
+`%LOCALAPPDATA%\BaweanMenfess\Phase12A-Staging\production-INCOMPLETE-DobnkO`.
+Its manifest timestamp is **2026-11-24 21:01:39 UTC** (25 November,
+04:01:39 WIB); the unique directory name itself is not timestamp-formatted.
+This is the final timestamped evidence for associating the archive set with
+the run. The runner used one held, read-only `REPEATABLE READ` exported
+snapshot for both `app_private` and `public._prisma_migrations`, streamed the
+two PostgreSQL 17.11 dumps directly into GPG AES-256, and reported successful
+subprocess completion. No plaintext dump was written to the host.
+
+| Refreshed archive | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `application.dump.gpg` | 95,226 | `96b1e0958f03c6dbdeae41de25a755fef49bb14761ee5a2683e14cfcdac21544` |
+| `migration-history.dump.gpg` | 2,471 | `c546bdd6fe1082c6c4e945d332b4ed450ba38a30ccabcb9fc2fde115c97a1066` |
+
+Both encrypted-file hashes matched the manifest after the run. Owner-operated
+GPG Pinentry decrypted both streams; their pre-encryption byte counts and
+SHA-256 digests matched the runner's manifest, and both `pg_restore` processes
+exited **0**. An isolated PostgreSQL **17.11** container with `--network none`
+restored 11 application tables, **250** menfess, **496** moderation logs,
+**1** admin, **0** sender-photo rows, and all **6** Prisma-history records
+(5 successful, 1 historically rolled back, 0 unresolved). It verified 2 RLS
+tables, 14 functions, 13 noninternal triggers, 46 constraints, valid indexes
+and constraints, no orphan moderation logs, and no runtime ability to create
+in `app_private`, update moderation logs, or read Prisma history. The disposable
+restore container and only the two newly created temporary GPG homes were
+removed after verification; **both encrypted archive sets remain untouched**.
+The new run directory contains only its two `.gpg` files and the manifest—no
+plaintext dump, `.partial`, or `.incomplete` file. Its manifest state
+`PENDING_ISOLATED_RESTORE` is a pre-restore handoff label, superseded by this
+separate restore PASS; the manifest itself was not renamed or edited.
+
+Both backup snapshots reside on the **same local device**. The refresh narrows
+the recovery-point gap (the old snapshot had 248 menfess; the new one has
+250), but it does **not** provide independent or offsite redundancy. Disk
+failure, device loss, ransomware, corruption of both sets, or loss of the
+owner-held GPG passphrase can still defeat recovery. The owner confirmed they
+saved the new passphrase securely outside chat; its long-term availability is
+their responsibility and cannot be independently verified here. Neither
+database archive contains Supabase Storage object bytes. The private sender-photo bucket was
+observed with zero objects during earlier preflight, but any later objects
+require separate recovery. The owner elected to skip Google Drive upload; it
+is not a new prerequisite imposed here. No archive was uploaded, moved, or
+deleted. Any Production migration still requires separate Approval Gate B.
+
+### Phase 12C pre-export read-only gate (25 November 2026)
+
+The approved Production project `hqupjaaagwpafeuwyixe` still reports database
+`postgres`, PostgreSQL **17.11**, certificate-authorized TLS, and server-side
+SSL on the direct owner connection. Read-only migration-history inspection
+found five successful records matching the committed local migration files,
+one **rolled-back historical** initial-migration record, and **zero unresolved**
+records. Neither pending migration is applied. The new generated-graphic
+tables and nullable `song_request` column are absent, as expected. The
+read-only check observed **250** menfess and **1** admin; this is a later
+observation, not the 248-row backup snapshot or a promise that live data is
+static. Data created or changed after the backup snapshot is **not** captured
+by that archive; restoring it as a rollback could lose subsequent changes.
+No Production write or migration was run during this inspection.
+
+| Pending migration | Local SHA-256 | Review |
+| --- | --- | --- |
+| `20261113130000_add_generated_graphics` | `575745015c827aee1d88ce99c8b09303ec8915fac6060ab340753e81c5c6c8bd` | Additive new tables, RLS/grants/functions/triggers; also replaces the owner-only retention function, so post-migration permission and behavior checks are mandatory. |
+| `20261123130000_add_song_request` | `5bc6260afb4cc8630256420591d66eba65813df84e285e7fe44d690c505e4713` | Nullable `VARCHAR(150)` column and runtime INSERT grant; existing rows remain valid. |
+
+Both files are transaction-wrapped. The graphic migration contains data-
+deletion statements **inside** the replaced retention function body, but
+does not call that function as part of migration. No top-level `DROP`,
+`TRUNCATE`, or data-deletion operation was found in either pending migration.
+Schema locks, privilege/function replacement errors, and failure recovery
+remain real risks; a successful local rehearsal cannot guarantee the hosted
+migration will succeed. If approved later, apply in order, stop after any
+failure, and do not reset or edit Prisma history automatically.
+
+Local compatibility evidence: PostgreSQL 17 disposable integration tests
+**60/60**, unit tests **135/135**, Playwright against a disposable database
+**12/12**, Prisma schema validation, TypeScript, ESLint, and a Production build
+with non-Production placeholder configuration all passed. The first build
+attempt used an HTTP placeholder for `BETTER_AUTH_URL` and correctly failed
+the HTTPS production-origin guard; rerunning with an HTTPS placeholder passed.
+These results do not test the actual future hosted deployment. Download-only
+rendering depends on the graphic migration's database rate limiter, whereas
+persistent Save and Bulk Delete stay disabled unless separately configured.
+The restored backups are application-scope recovery points only; their shared
+local device and lack of Storage bytes remain explicit residual risks. This
+review does **not** constitute Approval Gate B or authorize Production change.
+
+## Historical Phase 12B first attempt — blocked, no recoverable backup
 
 The owner authorized read-only Production access, two encrypted archives, and
 an isolated restore, but not Storage export, Production writes, migration,
@@ -42,16 +162,18 @@ was **not attempted**, no isolated restore was started, and no Production
 write occurred. The exact run directory was inspected: it held only a GPG
 agent directory, with **zero** `.gpg` archives and **zero** plaintext dump
 candidates. That agent directory was removed after confirming no encrypted
-evidence existed; staging is empty again. No Production backup can be claimed.
+evidence existed; that failed run's staging was empty again. No Production
+backup could be claimed **from that first attempt**. A later Phase 12B.3 run
+created and restored the archive set described above.
 
-**Do not retry the export unchanged.** Phase 12B.1 repaired and rehearsed the
+**Do not retry the failed export unchanged.** Phase 12B.1 repaired and rehearsed the
 streaming stage locally, but the first Production failure's subprocess exit
 status was not preserved. Its exact underlying cause remains unknown. A later
 retry must recheck TLS/snapshot preflight and use the approved direct hostname
 and one held exported snapshot for both archives. The old owner-operated
 session-pooler template later in this document is superseded and removed.
-Do not proceed to a Production migration until two encrypted archives are
-restored and verified in isolation under a separate backup attempt.
+The later, separately authorized Phase 12B.3 attempt satisfied the two-archive
+isolated-restore condition; it does not itself authorize a Production migration.
 
 ## Phase 12B.1 local streaming diagnosis — synthetic only
 
@@ -110,8 +232,9 @@ early consumer closure, timeouts, and quarantine of a zero-byte dump. All
 five focused subprocess tests passed. The synthetic exercise writes no host
 plaintext dump and never reads `.env.local`.
 
-`scripts/backup/production-backup.mjs` is a **prepared, unexecuted**
-Phase 12B.3 runner. It requires a fresh explicit command guard, the approved
+`scripts/backup/production-backup.mjs` was prepared in Phase 12B.2 and later
+executed once with separate Phase 12B.3 authorization. Any future run requires
+a fresh explicit command guard, the approved
 project/database/owner role, pinned CA, certificate-authorized Node TLS for
 the snapshot exporter, and libpq `verify-full` plus GSS encryption disabled
 for the pinned PostgreSQL 17.11 dump client. The password is read from the
@@ -124,8 +247,8 @@ output remains outside Git. The Docker host-network/direct-host path and
 interactive Pinentry must be rechecked during a separately authorized
 Production preflight; the previous failed run's cause remains unknown.
 
-**Do not run this prepared command now.** Only after fresh Approval Gate A,
-the reviewed invocation would be:
+**Do not rerun this command now.** A future backup requires fresh owner
+authorization. The previously reviewed invocation was:
 
 ```powershell
 node scripts/backup/production-backup.mjs --fresh-owner-approval-for-production-backup hqupjaaagwpafeuwyixe
@@ -326,8 +449,9 @@ verification. This was a read-only TLS preflight, not a successful backup.
 
 The earlier copy-paste shell template was removed because it targeted the
 session pooler, used independent snapshots, and did not preserve per-process
-diagnostics. It is **not** a safe Phase 12B retry recipe. A future exact-target
-runner must be reviewed and rehearsed synthetically before use. It must pin
+diagnostics. It is **not** a safe retry recipe. The reviewed exact-target
+runner was rehearsed synthetically before its one authorized Production use;
+any future run still requires separate approval and re-verification. It pins
 `db.hqupjaaagwpafeuwyixe.supabase.co`, database/role `postgres`, the approved
 CA and `PGSSLMODE=verify-full` with `PGGSSENCMODE=disable`; reject any
 unexpected host, role, database, TLS result, migration state, or staging ACL.
@@ -352,7 +476,7 @@ SELECT roleid::regrole, member::regrole
   FROM pg_auth_members WHERE member = 'bawean_app'::regrole;
 ```
 
-The prepared, unexecuted runner must hold one exported read-only snapshot while both
+The reviewed runner holds one exported read-only snapshot while both
 `pg_dump --snapshot` invocations run, encrypt each binary stream directly
 with owner-entered GPG Pinentry, and use the checked pipeline helper's
 per-stage diagnostics and `.partial` publication rule. Do not pass a
@@ -370,8 +494,8 @@ the staging area contains only encrypted archives and GPG state; do not
 publish the integrity manifest if it contains private object names. This
 database procedure does not capture private Storage object bytes.
 
-The tested **synthetic** operation is two binary streams from one shared
-snapshot. A separately authorized Production retry must do the same:
+The synthetic rehearsal and later authorized Production run both used two
+binary streams from one shared snapshot:
 
 ```text
 pg_dump -W -Fc --strict-names --lock-wait-timeout=5000 --schema=app_private
@@ -401,9 +525,10 @@ Keep the redacted, non-secret integrity manifest separate from sensitive
 contents or encrypt it as well. Verify decryption of a copy before considering
 the archive recoverable. Never upload plaintext dumps. Phase 12B.1 verified
 owner-operated GPG Pinentry with synthetic archives. The Production direct
-libpq TLS handshake passed in Phase 12B, but restoration of a real encrypted
-backup remains unverified; the staging ACL and Docker client version passed
-their last inspections and must be rechecked before any retry.
+libpq TLS handshake passed in Phase 12B, and restoration of a real encrypted
+backup was later verified by isolated PostgreSQL 17.11 restore in Phase 12B.3.
+The Phase 12C inspection rechecked encrypted checksums and the staging ACL;
+neither replaces an independent Storage-object recovery procedure.
 
 The two archives intentionally exclude Supabase-managed `auth`, `storage`,
 and other platform schemas. They are suitable for an **application-scope**
@@ -522,13 +647,23 @@ SELECT has_schema_privilege('bawean_app', 'app_private', 'USAGE') AS schema_usag
        has_function_privilege('bawean_app', 'app_private.consume_graphic_render_limit(uuid)', 'EXECUTE') AS limiter_execute;
 ```
 
-**Approval boundary:** this Phase 11B authorizes local synthetic tests and
-documentation only. Approval Gate A requires separately scoped authorization
-before **any** Production access; this document does not grant that access.
-A later Production backup/export, Storage export,
-Production migration, push, deployment, or restore each requires its own
-explicit authorization. The local restore PASS does not certify a recoverable
-Production backup or complete Storage recovery.
+**Current approval boundary (25 November 2026):** Revised Approval Gate B
+authorized and applied exactly the generated-graphics and song-request
+migrations through the verified Session Pooler connection. The refreshed
+encrypted backup remains the pre-migration recovery point. It is a single
+local copy, and Supabase Storage object bytes remain outside that database
+backup. Gate C (Git push/deployment) has not been approved.
+
+Approval Gate A separately authorized the
+Phase 12B.3 Production database backup and isolated restore; the owner later
+authorized one Phase 12C refresh attempt. Both scoped authorizations are spent.
+The earlier Phase 11B synthetic-only boundary has been superseded for these
+archive sets. Any further Production backup,
+Storage export, further Production migration, push, deployment, or Production restore
+requires its own explicit authorization. The real application-database restore
+PASS does not certify complete Supabase Storage recovery or provide an
+independently located backup copy. Phase 12C originally stopped before Gate B;
+the subsequent Gate B authorization and execution are documented above.
 
 References: [PostgreSQL 17 pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html),
 [pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html),

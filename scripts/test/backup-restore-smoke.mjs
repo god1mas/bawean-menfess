@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { BackupPipelineError, encryptBackupStream, startBackupStage } from "./backup-stream-pipeline.mjs";
+
+const interactiveGpg = process.argv.includes("--interactive-gpg");
 
 const container = `bawean-phase11b-${randomUUID().slice(0, 8)}`;
 const postgresImage = "postgres@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24";
@@ -69,10 +72,10 @@ function start(command, args, env, stdio) {
 }
 
 function startGpg(args, stdout = "ignore") {
-  const result = start(gpg, ["--quiet", "--batch", "--pinentry-mode", "loopback",
-    "--passphrase-fd", "0", "--no-symkey-cache", ...args],
+  const result = start(gpg, ["--quiet", "--batch", "--pinentry-mode", interactiveGpg ? "ask" : "loopback",
+    ...(!interactiveGpg ? ["--passphrase-fd", "0"] : []), "--no-symkey-cache", ...args],
   { ...childEnv, GNUPGHOME: gpgHomeEnv }, ["pipe", stdout, "pipe"]);
-  result.child.stdin.write(`${syntheticPassphrase}\n`);
+  if (!interactiveGpg) result.child.stdin.write(`${syntheticPassphrase}\n`);
   return result;
 }
 
@@ -89,15 +92,21 @@ function checksumStream() {
   return { stream, result: () => ({ bytes, sha256: hash.digest("hex") }) };
 }
 
-async function encryptDump(label, select) {
+async function encryptDump(label, select, extraGpgArgs = []) {
   const encryptedFile = join(temp, `${label}.dump.gpg`);
-  const dump = start("docker", ["exec", container, "pg_dump", "-U", "postgres", "-d", source,
+  if (existsSync(encryptedFile) || existsSync(`${encryptedFile}.partial`)) {
+    throw new Error("Synthetic archive path already exists; refusing to overwrite it.");
+  }
+  const dump = startBackupStage("pg_dump", "docker", ["exec", container, "pg_dump", "-U", "postgres", "-d", source,
     "--format=custom", "--strict-names", "--lock-wait-timeout=5000", ...select],
-  childEnv, ["ignore", "pipe", "ignore"]);
-  const encryption = startGpg(["--symmetric", "--cipher-algo", "AES256", "--output", encryptedFile]);
+  childEnv, ["ignore", "pipe", "pipe"]);
+  const encryption = startBackupStage("gpg", gpg, ["--quiet", "--batch", "--pinentry-mode", interactiveGpg ? "ask" : "loopback",
+    ...(!interactiveGpg ? ["--passphrase-fd", "0"] : []), "--no-symkey-cache",
+    "--symmetric", "--cipher-algo", "AES256", ...extraGpgArgs, "--output", `${encryptedFile}.partial`],
+  { ...childEnv, GNUPGHOME: gpgHomeEnv }, ["pipe", "ignore", "pipe"]);
+  if (!interactiveGpg) encryption.child.stdin.write(`${syntheticPassphrase}\n`);
   const meter = checksumStream();
-  await Promise.all([pipeline(dump.child.stdout, meter.stream, encryption.child.stdin),
-    dump.finished, encryption.finished]);
+  await encryptBackupStream({ source: dump, encryption, archivePath: encryptedFile, transforms: [meter.stream] });
   return { ...meter.result(), encryptedBytes: statSync(encryptedFile).size,
     encryptedSha256: digest(readFileSync(encryptedFile)), encryptedFile };
 }
@@ -313,6 +322,27 @@ try {
       decryptionVerified: true,
     };
   }
+  if (!interactiveGpg) {
+    for (const failure of [
+      { label: "expected-pg-dump-failure", select: ["--schema=__bawean_missing__"], gpgArgs: [], failedStage: "source" },
+      { label: "expected-gpg-failure", select: ["--schema=app_private"], gpgArgs: ["--invalid-backup-test-option"], failedStage: "encryption" },
+    ]) {
+      let rejected = false;
+      try {
+        await encryptDump(failure.label, failure.select, failure.gpgArgs);
+      } catch (error) {
+        if (!(error instanceof BackupPipelineError)) throw error;
+        const stage = error.diagnostics[failure.failedStage];
+        if (!stage || stage.exitCode === 0) throw new Error("Expected subprocess failure was not identified.");
+        if (existsSync(join(temp, `${failure.label}.dump.gpg`)) ||
+            existsSync(join(temp, `${failure.label}.dump.gpg.partial`))) {
+          throw new Error("Failed subprocess left a backup artifact.");
+        }
+        rejected = true;
+      }
+      if (!rejected) throw new Error("Expected subprocess failure was not rejected.");
+    }
+  }
   run(["exec", container, "createdb", "-U", "postgres", restored]);
   for (const archive of encryptedArchives) {
     await decryptAndRestore(archive);
@@ -355,10 +385,15 @@ try {
     appObjectCount: after.objectCount,
     expectedRows: { menfess: 1, menfessPhoto: 1, generatedGraphic: 1, prismaMigrations: 6 },
     dataAndCatalogMatch: true, storageObjectsExcluded: true, leastPrivilegeAndFunction: true,
+    realSubprocessFailureTests: interactiveGpg ? "not run (interactive mode)" : "pg_dump and GPG failed closed",
     temporaryDirectory: temp, gpgHome, stoppedContainer: container,
   }, null, 2));
 } catch (error) {
-  console.error(error instanceof Error ? error.message : "Backup/restore smoke test failed.");
+  if (error instanceof BackupPipelineError) {
+    console.error(`${error.message} ${JSON.stringify(error.diagnostics)}`);
+  } else {
+    console.error(error instanceof Error ? error.message : "Backup/restore smoke test failed.");
+  }
   process.exitCode = 1;
 } finally {
   if (started) {

@@ -5,8 +5,10 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
+import { createInterface } from "node:readline";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { createSharedSnapshotArchives } from "../backup/shared-snapshot-runner.mjs";
 import { BackupPipelineError, encryptBackupStream, startBackupStage } from "./backup-stream-pipeline.mjs";
 
 const interactiveGpg = process.argv.includes("--interactive-gpg");
@@ -138,6 +140,61 @@ function digest(value) {
   return createHash("sha256").update(value).digest("hex");
 }
 
+function syntheticSnapshotSession() {
+  let session;
+  let lines;
+  let snapshot;
+  async function nextLine() {
+    let timer;
+    const next = await Promise.race([lines.next(), new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Synthetic snapshot session timed out.")), 10_000);
+    })]).finally(() => clearTimeout(timer));
+    if (next.done) throw new Error("Synthetic snapshot session closed unexpectedly.");
+    return next.value.trim();
+  }
+  return {
+    get id() { return snapshot; },
+    async open() {
+      session = startBackupStage("snapshot-exporter", "docker", ["exec", "-i", container,
+        "psql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", source],
+      childEnv, ["pipe", "pipe", "pipe"]);
+      lines = createInterface({ input: session.child.stdout })[Symbol.asyncIterator]();
+      session.child.stdin.write("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSELECT pg_export_snapshot();\n");
+      snapshot = await nextLine();
+      return snapshot;
+    },
+    async assertAlive() {
+      session.child.stdin.write("SELECT current_setting('transaction_read_only');\n");
+      if (await nextLine() !== "on") throw new Error("Synthetic snapshot transaction is not read-only.");
+    },
+    async close() {
+      if (!session) return;
+      session.child.stdin.end("ROLLBACK;\n");
+      const status = await session.done;
+      session = null;
+      if (status.exitCode !== 0 || status.signal || status.spawnError) {
+        throw new Error("Synthetic snapshot exporter failed to close cleanly.");
+      }
+    },
+  };
+}
+
+function syntheticDumpStage(snapshot, selector) {
+  return startBackupStage("pg_dump", "docker",
+    ["exec", container, "pg_dump", "-U", "postgres", "-d", source,
+      "--format=custom", "--strict-names", "--lock-wait-timeout=5000", `--snapshot=${snapshot}`, selector],
+    childEnv, ["ignore", "pipe", "pipe"]);
+}
+
+function syntheticGpgStage(partialPath, extraArgs = []) {
+  const encryption = startBackupStage("gpg", gpg, ["--quiet", "--batch", "--pinentry-mode", interactiveGpg ? "ask" : "loopback",
+    ...(!interactiveGpg ? ["--passphrase-fd", "0"] : []), "--no-symkey-cache",
+    "--symmetric", "--cipher-algo", "AES256", ...extraArgs, "--output", partialPath],
+  { ...childEnv, GNUPGHOME: gpgHomeEnv }, ["pipe", "ignore", "pipe"]);
+  if (!interactiveGpg) encryption.child.stdin.write(`${syntheticPassphrase}\n`);
+  return encryption;
+}
+
 function inventory(database) {
   const tables = query(database, `
     SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'app_private'
@@ -231,8 +288,18 @@ try {
   started = true;
   let ready = false;
   for (let attempt = 0; attempt < 40; attempt += 1) {
-    const result = spawnSync("docker", ["exec", container, "pg_isready", "-U", "postgres"], { stdio: "ignore", env: childEnv });
-    if (result.status === 0) { ready = true; break; }
+    const result = spawnSync("docker", ["exec", container, "psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1",
+      "-U", "postgres", "-d", "postgres", "-c", "SELECT 1"],
+    { stdio: "pipe", env: childEnv, encoding: "utf8" });
+    // initdb briefly starts and stops a temporary server; require the final
+    // server to remain queryable across a short interval before continuing.
+    if (result.status === 0 && result.stdout.trim() === "1") {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+      const stable = spawnSync("docker", ["exec", container, "psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1",
+        "-U", "postgres", "-d", "postgres", "-c", "SELECT 1"],
+      { stdio: "pipe", env: childEnv, encoding: "utf8" });
+      if (stable.status === 0 && stable.stdout.trim() === "1") { ready = true; break; }
+    }
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
   }
   if (!ready) throw new Error("Isolated PostgreSQL 17 did not become ready.");
@@ -302,27 +369,78 @@ try {
   `);
 
   const before = inventory(source);
-  // PostgreSQL 17 combines --schema and --table filters restrictively; one
-  // invocation does not include both selected scopes. The application dump
-  // is transactionally consistent; migration history is stable while no
-  // migrations are running, and is captured as a separate archive.
-  const archives = [
-    { label: "application", select: ["--schema=app_private"] },
-    { label: "migration-history", select: ["--table=public._prisma_migrations"] },
-  ];
+  // Separate filters are required, but both dumps import one held snapshot.
+  // Concurrent synthetic commits between dumps must be absent from both.
+  const snapshotSession = syntheticSnapshotSession();
+  const shared = await createSharedSnapshotArchives({
+    outputDir: temp,
+    snapshotSession,
+    makeDumpStage: syntheticDumpStage,
+    makeGpgStage: syntheticGpgStage,
+    beforeArchive: async (label) => {
+      if (label === "application") {
+        sql(source, `INSERT INTO app_private.menfess
+          (id, category_id, message, tracking_code_digest, tracking_code_key_version,
+           tracking_url_digest, tracking_url_key_version, updated_at)
+          VALUES ('${randomUUID()}', (SELECT id FROM app_private.category WHERE slug = 'confess'),
+            'Concurrent synthetic insert', decode(repeat('55', 32), 'hex'), 1,
+            decode(repeat('66', 32), 'hex'), 1, now())`);
+      } else {
+        sql(source, `INSERT INTO public._prisma_migrations
+          (id, checksum, migration_name, finished_at, applied_steps_count)
+          VALUES ('${randomUUID()}', '${digest("concurrent-synthetic")}',
+            'concurrent_synthetic_only', now(), 1)`);
+      }
+    },
+  });
   const archiveEvidence = {};
-  const encryptedArchives = [];
-  for (const archive of archives) {
-    const result = await encryptDump(archive.label, archive.select);
-    encryptedArchives.push(result);
+  const encryptedArchives = shared.results.map((archive) => ({
+    bytes: archive.plaintextBytes, sha256: archive.plaintextSha256, encryptedFile: archive.path,
+  }));
+  for (const archive of shared.results) {
     archiveEvidence[archive.label] = {
-      bytes: result.bytes, sha256: result.sha256,
-      encryptedBytes: result.encryptedBytes, encryptedSha256: result.encryptedSha256,
+      bytes: archive.plaintextBytes, sha256: archive.plaintextSha256,
+      encryptedBytes: archive.encryptedBytes, encryptedSha256: archive.encryptedSha256,
       encryption: "GPG AES-256 symmetric",
       decryptionVerified: true,
     };
   }
+  if (shared.manifest.state !== "PENDING_ISOLATED_RESTORE" ||
+      Number(query(source, "SELECT count(*) FROM app_private.menfess")) !== 2 ||
+      Number(query(source, "SELECT count(*) FROM public._prisma_migrations")) !== 7) {
+    throw new Error("Concurrent synthetic commits did not land after snapshot export.");
+  }
   if (!interactiveGpg) {
+    // A second-archive failure must invalidate the *entire* two-archive set.
+    const failedSetDir = mkdtempSync(join(temp, "failed-set-"));
+    let gpgCalls = 0;
+    await (async () => {
+      try {
+        await createSharedSnapshotArchives({ outputDir: failedSetDir,
+          snapshotSession: syntheticSnapshotSession(), makeDumpStage: syntheticDumpStage,
+          makeGpgStage: (path) => syntheticGpgStage(path,
+            ++gpgCalls === 2 ? ["--invalid-backup-test-option"] : []) });
+        throw new Error("Second-archive failure unexpectedly succeeded.");
+      } catch (error) {
+        if (!(error instanceof BackupPipelineError) || error.diagnostics.encryption?.exitCode === 0) throw error;
+      }
+    })();
+    if (!existsSync(join(failedSetDir, "application.dump.gpg.incomplete")) ||
+        existsSync(join(failedSetDir, "application.dump.gpg")) ||
+        existsSync(join(failedSetDir, "migration-history.dump.gpg")) ||
+        existsSync(join(failedSetDir, "ARCHIVE_SET_PENDING_RESTORE.json"))) {
+      throw new Error("Partial two-archive set was not quarantined.");
+    }
+    let expiredSnapshotFailed = false;
+    try {
+      await encryptDump("expected-expired-snapshot", ["--schema=app_private", `--snapshot=${snapshotSession.id}`]);
+    } catch (error) {
+      if (!(error instanceof BackupPipelineError) || error.diagnostics.source?.exitCode === 0) throw error;
+      expiredSnapshotFailed = true;
+    }
+    if (!expiredSnapshotFailed || existsSync(join(temp, "expected-expired-snapshot.dump.gpg"))) {
+      throw new Error("Expired exported snapshot was unexpectedly usable.");
+    }
     for (const failure of [
       { label: "expected-pg-dump-failure", select: ["--schema=__bawean_missing__"], gpgArgs: [], failedStage: "source" },
       { label: "expected-gpg-failure", select: ["--schema=app_private"], gpgArgs: ["--invalid-backup-test-option"], failedStage: "encryption" },
@@ -385,7 +503,8 @@ try {
     appObjectCount: after.objectCount,
     expectedRows: { menfess: 1, menfessPhoto: 1, generatedGraphic: 1, prismaMigrations: 6 },
     dataAndCatalogMatch: true, storageObjectsExcluded: true, leastPrivilegeAndFunction: true,
-    realSubprocessFailureTests: interactiveGpg ? "not run (interactive mode)" : "pg_dump and GPG failed closed",
+    realSubprocessFailureTests: interactiveGpg ? "not run (interactive mode)" :
+      "pg_dump, GPG, second-archive and expired-snapshot failures closed safely",
     temporaryDirectory: temp, gpgHome, stoppedContainer: container,
   }, null, 2));
 } catch (error) {

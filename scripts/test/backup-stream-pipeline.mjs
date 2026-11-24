@@ -22,6 +22,12 @@ export function startBackupStage(label, command, args, env, stdio) {
   let captured = "";
   let stderrBytes = 0;
   let spawnError = null;
+  let inputError = null;
+  child.stdin?.on("error", (error) => {
+    // A child can exit before a credential or archive input pipe drains.
+    // Record only an error code; never propagate input bytes or raw messages.
+    inputError = error.code ?? "INPUT_STREAM_ERROR";
+  });
   child.stderr?.on("data", (chunk) => {
     stderrBytes += chunk.length;
     if (Buffer.byteLength(captured) < MAX_STDERR_BYTES) {
@@ -31,7 +37,7 @@ export function startBackupStage(label, command, args, env, stdio) {
   const done = new Promise((resolve) => {
     child.once("error", (error) => { spawnError = error.code ?? "SPAWN_ERROR"; });
     child.once("close", (exitCode, signal) => resolve({
-      label, exitCode, signal, spawnError,
+      label, exitCode, signal, spawnError, inputError,
       stderrCategory: safeStderrCategory(captured),
       stderrBytes, stderrTruncated: stderrBytes > MAX_STDERR_BYTES,
     }));
@@ -49,7 +55,7 @@ export class BackupPipelineError extends Error {
 
 export async function encryptBackupStream({ source, encryption, archivePath, transforms = [], timeoutMs = 600_000 }) {
   const partialPath = `${archivePath}.partial`;
-  if (existsSync(archivePath)) {
+  if (existsSync(archivePath) || existsSync(partialPath)) {
     source.child.kill();
     encryption.child.kill();
     throw new Error("Completed backup output path already exists; refusing to overwrite it.");
@@ -99,8 +105,8 @@ export async function encryptBackupStream({ source, encryption, archivePath, tra
     timedOut,
   };
   const succeeded = stages && !timedOut && !pipeError &&
-    stages[0].exitCode === 0 && !stages[0].signal && !stages[0].spawnError &&
-    stages[1].exitCode === 0 && !stages[1].signal && !stages[1].spawnError &&
+    stages[0].exitCode === 0 && !stages[0].signal && !stages[0].spawnError && !stages[0].inputError &&
+    stages[1].exitCode === 0 && !stages[1].signal && !stages[1].spawnError && !stages[1].inputError &&
     existsSync(partialPath) && statSync(partialPath).size > 0;
   if (!succeeded) {
     try {

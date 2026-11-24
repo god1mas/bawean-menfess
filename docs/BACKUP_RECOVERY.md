@@ -1,8 +1,9 @@
 # Bawean Menfess — backup and recovery preflight
 
-Status (24 November 2026): **Phase 12B.1 streaming diagnostics and synthetic
-PostgreSQL 17/GPG restore verified; the previous Production attempt remains
-BLOCKED and produced no recoverable archive.** This document covers the application database
+Status (24 November 2026): **Phase 12B.2 shared-snapshot synthetic backup/restore
+verified; the previous Production attempt remains BLOCKED and produced no
+recoverable archive.** A fresh owner authorization is required before any
+Production retry. This document covers the application database
 before the download-only Instagram Graphic Generator migration. It is not an
 instruction to restore directly over the live database.
 
@@ -79,9 +80,63 @@ The tested local commands were `node scripts/test/backup-restore-smoke.mjs`,
 `node scripts/test/backup-restore-smoke.mjs --interactive-gpg`, and
 `node --test scripts/test/backup-stream-pipeline.test.mjs`. The interactive
 mode must never be used with Production through this synthetic test script.
-The Production orchestration still needs a separately reviewed, exact-target
-runner using this stage helper; no Production retry is authorized by this
-documentation or by the Phase 12B.1 test.
+The Phase 12B.2 exact-target runner and shared-snapshot exercise are described
+below. Neither this documentation nor the local exercise authorizes a
+Production retry.
+
+## Phase 12B.2 local shared-snapshot rehearsal — synthetic only
+
+`scripts/backup/shared-snapshot-runner.mjs` holds one read-only
+`REPEATABLE READ` exported snapshot through both `pg_dump --snapshot`
+invocations. It produces encrypted `application.dump.gpg` and
+`migration-history.dump.gpg` in a unique output directory. A
+`PENDING_ISOLATED_RESTORE` manifest appears only after both stages and the
+exporter close successfully; it is deliberately **not** a declaration that a
+real backup is recoverable. If the second archive fails, the first is renamed
+`.incomplete`; the failed `.partial` is removed when possible (otherwise
+reported for owner review), and no set manifest appears.
+
+The network-isolated synthetic PostgreSQL **17.11** test inserted a second
+menfess after snapshot export and a seventh synthetic migration-history row
+between the two dumps. Both encrypted archives restored with the original
+snapshot's **one** menfess and **six** migration rows. Source/restored row
+digests, 15 application tables, 187 catalog objects, RLS, grants, and runtime
+permission checks matched. GPG AES-256 encrypted-stream hashes and decrypted
+stream hashes matched in both automated-passphrase and owner-operated Windows
+Pinentry runs. An expired exported snapshot, failing `pg_dump`,
+failing GPG, and an intentional second-archive failure all failed closed.
+`node --test scripts/test/backup-stream-pipeline.test.mjs` separately checks
+early consumer closure, timeouts, and quarantine of a zero-byte dump. All
+five focused subprocess tests passed. The synthetic exercise writes no host
+plaintext dump and never reads `.env.local`.
+
+`scripts/backup/production-backup.mjs` is a **prepared, unexecuted**
+Phase 12B.3 runner. It requires a fresh explicit command guard, the approved
+project/database/owner role, pinned CA, certificate-authorized Node TLS for
+the snapshot exporter, and libpq `verify-full` plus GSS encryption disabled
+for the pinned PostgreSQL 17.11 dump client. The password is read from the
+ignored local owner connection and passed to the isolated Docker child over
+stdin, not the command line; GPG requires interactive Pinentry. It checks
+the owner-only staging ACL, capacity, current migration history, and schema
+before exporting. It never emits connection strings, passwords, passphrases,
+raw subprocess stderr, snapshot IDs, or plaintext archive contents. Its
+output remains outside Git. The Docker host-network/direct-host path and
+interactive Pinentry must be rechecked during a separately authorized
+Production preflight; the previous failed run's cause remains unknown.
+
+**Do not run this prepared command now.** Only after fresh Approval Gate A,
+the reviewed invocation would be:
+
+```powershell
+node scripts/backup/production-backup.mjs --fresh-owner-approval-for-production-backup hqupjaaagwpafeuwyixe
+```
+
+The command creates an `INCOMPLETE` run directory and two encrypted archives;
+the owner must enter and retain the GPG passphrase for **each** Pinentry
+prompt. Do not interpret its pending-restore manifest as a PASS. Independently
+verify encrypted hashes, decryptability, and isolated restore before
+considering any Production backup recoverable. Do not reuse synthetic
+passphrases. No Production connection or export occurred in Phase 12B.2.
 
 ## Scope and verified local exercise
 
@@ -124,10 +179,9 @@ therefore not treated as a byte-for-byte invariant.
 The first local attempt revealed that combining `include schema app_private`
 and `include table public._prisma_migrations` in one PostgreSQL 17 filter
 selected **only** the table. Do not use that combined filter as a backup.
-The tested procedure uses two archives. Their snapshots are not simultaneous;
-prevent migrations during both dumps. Application rows within the first
-archive have one consistent `pg_dump` snapshot. Storage API bytes remain a
-separate consistency domain.
+The tested Phase 12B.2 procedure uses two archives imported from one held
+exported snapshot. Schema migrations must still be frozen during both dumps;
+Storage API bytes remain a separate consistency domain.
 
 An earlier Phase 11B exercise used temporary plaintext files. The finalized
 synthetic script instead streams `pg_dump -Fc` output directly into Git for
@@ -298,7 +352,7 @@ SELECT roleid::regrole, member::regrole
   FROM pg_auth_members WHERE member = 'bawean_app'::regrole;
 ```
 
-The future runner must hold one exported read-only snapshot while both
+The prepared, unexecuted runner must hold one exported read-only snapshot while both
 `pg_dump --snapshot` invocations run, encrypt each binary stream directly
 with owner-entered GPG Pinentry, and use the checked pipeline helper's
 per-stage diagnostics and `.partial` publication rule. Do not pass a
@@ -316,8 +370,8 @@ the staging area contains only encrypted archives and GPG state; do not
 publish the integrity manifest if it contains private object names. This
 database procedure does not capture private Storage object bytes.
 
-The tested **synthetic** operation is two binary streams. A Production retry
-must additionally use the same exported snapshot for both:
+The tested **synthetic** operation is two binary streams from one shared
+snapshot. A separately authorized Production retry must do the same:
 
 ```text
 pg_dump -W -Fc --strict-names --lock-wait-timeout=5000 --schema=app_private

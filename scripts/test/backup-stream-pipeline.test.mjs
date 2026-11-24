@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, rmdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { createSharedSnapshotArchives } from "../backup/shared-snapshot-runner.mjs";
 import { BackupPipelineError, encryptBackupStream, startBackupStage } from "./backup-stream-pipeline.mjs";
 
 const temp = mkdtempSync(join(tmpdir(), "bawean-stream-failure-"));
@@ -62,6 +63,30 @@ test("deadline terminates stalled children and leaves no final archive", async (
     "process.stdin.resume();setTimeout(()=>{},30000)", 250,
   );
   assert.equal(diagnostic.timedOut, true);
+});
+
+test("zero-byte source quarantines even a completed encrypted file", async () => {
+  const directory = mkdtempSync(join(temp, "empty-dump-"));
+  let closed = false;
+  await assert.rejects(createSharedSnapshotArchives({
+    outputDir: directory,
+    snapshotSession: {
+      open: async () => "00000001-00000002-1",
+      assertAlive: async () => {},
+      close: async () => { closed = true; },
+    },
+    makeDumpStage: () => startBackupStage("pg_dump", node, ["-e", ""], env, ["ignore", "pipe", "pipe"]),
+    makeGpgStage: (path) => startBackupStage("gpg", node, ["-e",
+      "const fs=require('fs');process.stdin.resume();process.stdin.on('end',()=>fs.writeFileSync(process.argv[1],'synthetic-ciphertext'))", path],
+    env, ["pipe", "ignore", "pipe"]),
+  }), /zero bytes/u);
+  assert.equal(closed, true);
+  assert.equal(existsSync(join(directory, "application.dump.gpg")), false);
+  assert.equal(existsSync(join(directory, "ARCHIVE_SET_PENDING_RESTORE.json")), false);
+  const incomplete = join(directory, "application.dump.gpg.incomplete");
+  assert.equal(existsSync(incomplete), true);
+  unlinkSync(incomplete);
+  rmdirSync(directory);
 });
 
 test.after(() => {

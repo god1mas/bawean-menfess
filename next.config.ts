@@ -7,6 +7,79 @@ const graphicTraceFiles = [
 ];
 
 const nextConfig: NextConfig = {
+  async headers() {
+    const pageHeaders = [
+      {
+        key: "X-Frame-Options",
+        value: "DENY",
+      },
+      {
+        key: "Referrer-Policy",
+        value: "same-origin",
+      },
+      {
+        key: "Permissions-Policy",
+        value: "camera=(), microphone=(), geolocation=()",
+      },
+      {
+        key: "Content-Security-Policy",
+        value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+      },
+      ...(process.env.NODE_ENV === "production"
+        ? [
+            {
+              key: "Content-Security-Policy-Report-Only",
+              value: [
+                "default-src 'self'",
+                "script-src 'self'",
+                "style-src 'self' 'unsafe-inline'",
+                "img-src 'self' blob: data:",
+                "font-src 'self' data:",
+                "connect-src 'self'",
+                "worker-src 'self' blob:",
+                "object-src 'none'",
+                "base-uri 'self'",
+                "frame-ancestors 'none'",
+                "form-action 'self'",
+              ].join("; "),
+            },
+          ]
+        : []),
+    ];
+
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          {
+            key: "X-Content-Type-Options",
+            value: "nosniff",
+          },
+        ],
+      },
+      {
+        source: "/api/:path*",
+        headers: [
+          {
+            key: "Referrer-Policy",
+            value: "no-referrer",
+          },
+        ],
+      },
+      ...[
+        "/",
+        "/kirim",
+        "/lacak",
+        "/aturan",
+        "/privasi",
+        "/tentang",
+        "/admin/:path*",
+      ].map((source) => ({
+        source,
+        headers: pageHeaders,
+      })),
+    ];
+  },
   reactStrictMode: true,
   typedRoutes: true,
   allowedDevOrigins: ["127.0.0.1"],

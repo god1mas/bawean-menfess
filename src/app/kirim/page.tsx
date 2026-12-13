@@ -1,3 +1,4 @@
+import { TemporaryAnnouncement } from "@/components/public/temporary-announcement";
 import type { Metadata } from "next";
 import { PublicFooter } from "@/components/public/public-footer";
 import { PublicHeader } from "@/components/public/public-header";
@@ -13,6 +14,7 @@ export default function SubmitPage() {
     <>
       <PublicHeader active="/kirim" />
       <main className="mx-auto max-w-[1440px] px-[18px] pb-10 pt-9 md:px-[76px] md:pt-[47px]">
+        <TemporaryAnnouncement />
         <div className="mb-7 px-2 md:hidden">
           <h1 className="text-[30px] font-extrabold text-bm-brand">Kirim Menfess</h1>
           <p className="mt-2 text-sm text-bm-muted">Apa yang ingin kamu ceritakan hari ini?</p>

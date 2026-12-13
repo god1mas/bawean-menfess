@@ -1,3 +1,4 @@
+import { TemporaryAnnouncement } from "@/components/public/temporary-announcement";
 import Image from "next/image";
 import Link from "next/link";
 import type { Route } from "next";
@@ -25,6 +26,7 @@ export default function Home() {
     <>
       <PublicHeader active="/" />
       <main className="mx-auto max-w-[1440px] px-[18px] pb-10 pt-5 md:px-[70px] md:pt-[38px]">
+        <TemporaryAnnouncement />
         <section className="relative min-h-[618px] overflow-hidden rounded-[24px] bg-bm-deep px-6 py-8 text-white md:min-h-[620px] md:rounded-[30px] md:px-[70px] md:py-[92px]">
           <Image aria-hidden="true" alt="" src="/decor/warm-gold-accent.svg" width={440} height={440} className="pointer-events-none absolute -right-28 -top-40 hidden md:block" />
           <Image aria-hidden="true" alt="" src="/decor/warm-cream-glow.svg" width={520} height={520} className="pointer-events-none absolute -right-16 top-40 hidden md:block" />

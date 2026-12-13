@@ -62,13 +62,12 @@ function queueWhere(query: ModerationQuery) {
 export function createAdminModerationRepository(database: ModerationDatabase) {
   return {
     async dashboard() {
-      const [total, pending, approved, published, rejected, categories, recent] =
+      const [counts, categories, recent] =
         await Promise.all([
-          database.menfess.count(),
-          database.menfess.count({ where: { status: "PENDING" } }),
-          database.menfess.count({ where: { status: "APPROVED" } }),
-          database.menfess.count({ where: { status: "PUBLISHED" } }),
-          database.menfess.count({ where: { status: "REJECTED" } }),
+          database.menfess.groupBy({
+            by: ["status"],
+            _count: { _all: true },
+          }),
           database.category.findMany({
             orderBy: { sortOrder: "asc" },
             select: { slug: true, label: true, isActive: true },
@@ -91,11 +90,11 @@ export function createAdminModerationRepository(database: ModerationDatabase) {
 
       return {
         stats: {
-          total,
-          pending,
-          approved,
-          published,
-          rejected,
+          total: counts.reduce((sum, row) => sum + row._count._all, 0),
+          pending: counts.find((row) => row.status === "PENDING")?._count._all ?? 0,
+          approved: counts.find((row) => row.status === "APPROVED")?._count._all ?? 0,
+          published: counts.find((row) => row.status === "PUBLISHED")?._count._all ?? 0,
+          rejected: counts.find((row) => row.status === "REJECTED")?._count._all ?? 0,
         },
         categories,
         recentActivity: recent,

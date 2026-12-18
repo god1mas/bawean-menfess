@@ -10,7 +10,6 @@ vi.mock("@/lib/generated-graphic-service", () => ({
   listSavedGraphics: vi.fn(), saveGeneratedSlides: vi.fn(),
 }));
 vi.mock("@/lib/instagram-graphic", () => ({
-  isGraphicCategory: (value: string) => value === "confess",
   layoutGraphic: vi.fn(), renderGraphicSlide: vi.fn(),
 }));
 
@@ -45,11 +44,11 @@ describe("administrator saved-graphic route", () => {
     process.env.GENERATED_GRAPHIC_PERSISTENCE_ENABLED = "true";
     vi.mocked(getAdminAuthorization).mockResolvedValue({ kind: "authorized", user: { id: randomUUID(), name: "Admin" } });
     vi.mocked(prisma.menfess.findUnique).mockResolvedValue({
-      status: "APPROVED", version: 1, category: { slug: "confess" }, photo: null,
+      status: "APPROVED", version: 1, photo: null,
     } as never);
     vi.mocked(consumeGraphicRenderLimit).mockResolvedValue(true);
     vi.mocked(layoutGraphic).mockResolvedValue({
-      category: "confess", slides: [{ lines: [], photo: false, textTop: 380 }], photoPlacement: null,
+      slides: [{ lines: [], photo: false, textTop: 380 }], fontSize: 64, lineHeight: 96, centerShortText: true, photoPlacement: null,
     });
     vi.mocked(renderGraphicSlide).mockResolvedValue(Buffer.from([137, 80, 78, 71]));
     vi.mocked(saveGeneratedSlides).mockResolvedValue({ batchId: randomUUID(), count: 1, expiresAt: new Date() });
@@ -71,7 +70,7 @@ describe("administrator saved-graphic route", () => {
 
   it("bounds concurrent save renders and releases the slot after completion", async () => {
     const layout: GraphicLayout = {
-      category: "confess", slides: [{ lines: [], photo: false, textTop: 380 }], photoPlacement: null,
+      slides: [{ lines: [], photo: false, textTop: 380 }], fontSize: 64, lineHeight: 96, centerShortText: true, photoPlacement: null,
     };
     let release!: (value: GraphicLayout) => void;
     const gate = new Promise<GraphicLayout>((resolve) => { release = resolve; });

@@ -20,12 +20,11 @@ function saveBlob(blob: Blob, name: string) {
 }
 
 export function InstagramGraphicEditor({
-  id, version, message, category, status, hasPhoto, persistenceEnabled, onClose,
+  id, version, message, status, hasPhoto, persistenceEnabled, onClose,
 }: {
   id: string;
   version: number;
   message: string;
-  category: string;
   status: "PENDING" | "APPROVED" | "REJECTED" | "PUBLISHED";
   hasPhoto: boolean;
   persistenceEnabled: boolean;
@@ -183,7 +182,6 @@ export function InstagramGraphicEditor({
     >
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.15em] text-bm-gold">{category}</p>
           <h2 id="graphic-editor-title" className="mt-1 text-xl font-extrabold text-bm-brand">Edit / Generate Post</h2>
           <p className="mt-1 text-xs text-bm-muted">Draf grafis tidak mengubah pesan asli. Publikasi Instagram tetap manual.</p>
         </div>

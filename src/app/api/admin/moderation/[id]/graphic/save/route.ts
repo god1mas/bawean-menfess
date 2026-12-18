@@ -3,7 +3,7 @@ import { getAdminAuthorization } from "@/lib/admin-auth";
 import { allowedGraphicOrigin, graphicError, graphicPrivateHeaders, readBoundedGraphicJson } from "@/lib/admin-graphic-http";
 import { consumeGraphicRenderLimit } from "@/lib/graphic-render-limit";
 import { acquireGraphicRenderSlot } from "@/lib/graphic-render-slot";
-import { isGraphicCategory, layoutGraphic, renderGraphicSlide } from "@/lib/instagram-graphic";
+import { layoutGraphic, renderGraphicSlide } from "@/lib/instagram-graphic";
 import { downloadPhoto } from "@/lib/menfess-photo-service";
 import { GraphicConflict, listSavedGraphics, saveGeneratedSlides } from "@/lib/generated-graphic-service";
 import { generatedGraphicPersistenceEnabled } from "@/lib/generated-graphic-feature";
@@ -43,9 +43,9 @@ export async function POST(request: Request, { params }: Context) {
   try {
     const menfess = await prisma.menfess.findUnique({
       where: { id },
-      select: { status: true, version: true, category: { select: { slug: true } }, photo: { select: { state: true } } },
+      select: { status: true, version: true, photo: { select: { state: true } } },
     });
-    if (!menfess || !isGraphicCategory(menfess.category.slug)) return graphicError("Kiriman tidak ditemukan.", 404);
+    if (!menfess) return graphicError("Kiriman tidak ditemukan.", 404);
     if (menfess.status !== "APPROVED" || menfess.version !== parsed.data.expectedVersion) {
       return graphicError("Kiriman berubah atau belum disetujui.", 409);
     }
@@ -62,7 +62,7 @@ export async function POST(request: Request, { params }: Context) {
     if (!releaseRenderSlot) return graphicError("Generator sedang sibuk. Coba lagi.", 429);
     try {
       const layout = await layoutGraphic({
-        category: menfess.category.slug, message: parsed.data.draft,
+        message: parsed.data.draft,
         photo, photoOptions: parsed.data.photo,
       });
       const slides: Buffer[] = [];

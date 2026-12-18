@@ -32,7 +32,7 @@ export type PublicApiDependencies = {
   ) => Promise<RateLimitDecision>;
   listActiveCategories: () => Promise<PublicCategory[]>;
   submitMenfess: (
-    categorySlug: string,
+    categorySlug: string | undefined,
     message: string,
     idempotencyKey: string,
     photo?: StagedPhoto,
@@ -127,7 +127,7 @@ export function createPhotoSubmissionHandler(dependencies: PhotoSubmissionDepend
         return json({ code: "VALIDATION_ERROR", message: "Formulir berisi data berulang atau tidak dikenal." }, { status: 400 });
       }
       const parsed = submissionPayloadSchema.safeParse({
-        category: form.get("category"),
+        ...(form.has("category") ? { category: form.get("category") } : {}),
         message: form.get("message"),
         songRequest: form.get("songRequest"),
         consent: form.get("consent") === "true",
@@ -158,7 +158,9 @@ export function createPhotoSubmissionHandler(dependencies: PhotoSubmissionDepend
         stagedId = undefined;
       }
       if (submission.kind === "category-unavailable") {
-        return json({ code: "CATEGORY_UNAVAILABLE", message: "Kategori yang dipilih sedang tidak tersedia.", fields: { category: "Pilih kategori lain yang tersedia." } }, { status: 400 });
+        return parsed.data.category
+          ? json({ code: "CATEGORY_UNAVAILABLE", message: "Kategori yang dipilih sedang tidak tersedia.", fields: { category: "Pilih kategori lain yang tersedia." } }, { status: 400 })
+          : json({ code: "SERVICE_UNAVAILABLE", message: "Pengiriman menfess belum tersedia. Coba lagi nanti." }, { status: 503 });
       }
       if (submission.kind === "idempotency-conflict") {
         return json({ code: "IDEMPOTENCY_CONFLICT", message: "Permintaan ini sudah digunakan untuk kiriman yang berbeda. Muat ulang halaman lalu coba lagi." }, { status: 409 });
@@ -346,14 +348,9 @@ export function createSubmissionHandler(dependencies: PublicApiDependencies) {
       );
 
       if (submission.kind === "category-unavailable") {
-        return json(
-          {
-            code: "CATEGORY_UNAVAILABLE",
-            message: "Kategori yang dipilih sedang tidak tersedia.",
-            fields: { category: "Pilih kategori lain yang tersedia." },
-          },
-          { status: 400 },
-        );
+        return parsed.data.category
+          ? json({ code: "CATEGORY_UNAVAILABLE", message: "Kategori yang dipilih sedang tidak tersedia.", fields: { category: "Pilih kategori lain yang tersedia." } }, { status: 400 })
+          : json({ code: "SERVICE_UNAVAILABLE", message: "Pengiriman menfess belum tersedia. Coba lagi nanti." }, { status: 503 });
       }
 
       if (submission.kind === "idempotency-conflict") {

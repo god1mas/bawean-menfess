@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { getAdminAuthorization } from "@/lib/admin-auth";
 import { allowedGraphicOrigin, graphicError, graphicPrivateHeaders, readBoundedGraphicJson } from "@/lib/admin-graphic-http";
-import { layoutGraphic, renderGraphicSlide, isGraphicCategory } from "@/lib/instagram-graphic";
+import { layoutGraphic, renderGraphicSlide } from "@/lib/instagram-graphic";
 import { downloadPhoto } from "@/lib/menfess-photo-service";
 import { consumeGraphicRenderLimit } from "@/lib/graphic-render-limit";
 import { acquireGraphicRenderSlot } from "@/lib/graphic-render-slot";
@@ -37,9 +37,9 @@ export async function POST(request: Request, { params }: Context) {
     const input = parsed.data;
     const menfess = await prisma.menfess.findUnique({
       where: { id },
-      select: { status: true, version: true, category: { select: { slug: true } }, photo: { select: { state: true } } },
+      select: { status: true, version: true, photo: { select: { state: true } } },
     });
-    if (!menfess || !isGraphicCategory(menfess.category.slug)) return graphicError("Kategori kiriman tidak didukung.", 404);
+    if (!menfess) return graphicError("Kiriman tidak ditemukan.", 404);
     if (menfess.version !== input.expectedVersion) return graphicError("Kiriman berubah; muat ulang detail.", 409);
     if (!["PENDING", "APPROVED"].includes(menfess.status)) return graphicError("Kiriman tidak dapat dibuatkan grafis.", 409);
     if (input.mode === "download" && menfess.status !== "APPROVED") {
@@ -61,7 +61,7 @@ export async function POST(request: Request, { params }: Context) {
     const releaseRenderSlot = acquireGraphicRenderSlot();
     if (!releaseRenderSlot) return graphicError("Generator sedang sibuk. Coba lagi.", 429);
     try {
-      const layout = await layoutGraphic({ category: menfess.category.slug, message: input.draft, photo, photoOptions: input.photo });
+      const layout = await layoutGraphic({ message: input.draft, photo, photoOptions: input.photo });
       if (input.slideIndex >= layout.slides.length) return graphicError("Nomor slide tidak tersedia.", 400);
       const png = await renderGraphicSlide({ layout, index: input.slideIndex, photo });
       return new Response(Uint8Array.from(png), {

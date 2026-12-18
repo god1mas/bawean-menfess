@@ -45,13 +45,11 @@ const detailFixture: Detail = {
   publicationReference: null,
   publicationRemoval: null,
   trackingCredentials: "Kredensial tidak tersedia.",
-  category: { slug: "curhat", label: "Curhat" },
   moderationLogs: [],
 };
 
 const dashboardFixture: DashboardData = {
   stats: { total: 1, pending: 1, approved: 0, published: 0, rejected: 0 },
-  categories: [{ slug: "curhat", label: "Curhat", isActive: true }],
   recentActivity: [],
   queue: {
     items: [detailFixture],
@@ -141,7 +139,6 @@ describe("administrator dashboard anchor navigation", () => {
           publicationReference: null,
           publicationRemoval: null,
           trackingCredentials: "Kredensial tidak tersedia.",
-          category: { slug: "curhat", label: "Curhat" },
           moderationLogs: [],
         },
         publicationReference: "",
@@ -286,7 +283,7 @@ describe("administrator dashboard anchor navigation", () => {
     );
 
     expect(markup).toContain("Pesan yang sedang ditinjau.");
-    expect(markup).toContain("Curhat");
+    expect(markup).not.toContain("Curhat");
     expect(markup).toContain("Menunggu");
     expect(markup).toContain("Memuat riwayat dan data publikasi");
     expect(markup).not.toContain("Memuat detail");

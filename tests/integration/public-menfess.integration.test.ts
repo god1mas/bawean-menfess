@@ -72,6 +72,19 @@ describe("anonymous menfess PostgreSQL integration", () => {
     ]);
   });
 
+  it("stores a universal submission using an active internal legacy category", async () => {
+    const message = `${testPrefix} universal submission`;
+    const key = requestKey();
+    expect((await repository.submitMenfess(undefined, message, key)).kind).toBe("created");
+    const stored = await owner.menfess.findFirstOrThrow({
+      where: { message },
+      select: { category: { select: { slug: true } }, status: true },
+    });
+    expect(stored).toEqual({ category: { slug: "confess" }, status: "PENDING" });
+    expect((await repository.submitMenfess(undefined, message, key)).kind).toBe("replayed");
+    expect(await owner.menfess.count({ where: { message } })).toBe(1);
+  });
+
   it("atomically inserts PENDING menfess and resolves both private credentials", async () => {
     const message = `${testPrefix} valid submission`;
     const submitted = await repository.submitMenfess(

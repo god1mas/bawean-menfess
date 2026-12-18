@@ -11,7 +11,6 @@ function repository() {
   const value: AdminModerationRepository = {
     dashboard: vi.fn(async () => ({
       stats: { total: 0, pending: 0, approved: 0, published: 0, rejected: 0 },
-      categories: [],
       recentActivity: [],
     })),
     list: vi.fn(async (query) => ({

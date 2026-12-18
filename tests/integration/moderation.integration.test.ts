@@ -467,7 +467,7 @@ describe("moderation workflow on PostgreSQL 17", () => {
     expect(await owner.moderationLog.count({ where: { menfessId: id } })).toBe(1);
   });
 
-  it("lists submissions with status, category, message search, sort, and pagination filters", async () => {
+  it("lists submissions with status, message search, sort, and pagination filters", async () => {
     const pending = await submission("filter searchable phrase");
     const approved = await submission("filter approved phrase");
     await moderation.moderate({
@@ -480,7 +480,6 @@ describe("moderation workflow on PostgreSQL 17", () => {
       page: 1,
       pageSize: 1,
       status: "PENDING",
-      category: "curhat",
       search: "searchable phrase",
       sort: "desc",
     });

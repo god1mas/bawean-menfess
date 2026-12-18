@@ -8,9 +8,10 @@ export const submissionPayloadSchema = z
     category: z
       .string()
       .trim()
-      .min(1, "Pilih kategori terlebih dahulu.")
+      .min(1, "Kategori tidak valid.")
       .max(32, "Kategori tidak valid.")
-      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u, "Kategori tidak valid."),
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u, "Kategori tidak valid.")
+      .optional(),
     message: z
       .string()
       .trim()

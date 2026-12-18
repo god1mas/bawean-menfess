@@ -1,21 +1,8 @@
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 
-const categories = [
-  { slug: "confess", label: "Confess" },
-  { slug: "curhat", label: "Curhat" },
-  { slug: "ask-bm", label: "Ask BM" },
-  { slug: "connect", label: "Connect" },
-  { slug: "discuss", label: "Discuss" },
-];
 const trackingCode = "BM-0123-4567-89AB-CDEF-GHJK";
 const trackingToken = `bmu_${"a".repeat(43)}`;
-
-test.beforeEach(async ({ page }) => {
-  await page.route("**/api/public/categories", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ categories }) }),
-  );
-});
 
 test("submits an anonymous menfess and copies its one-time credential", async ({
   page,
@@ -26,7 +13,6 @@ test("submits an anonymous menfess and copies its one-time credential", async ({
     const request = route.request();
     const body = request.postDataJSON();
     expect(body).toEqual({
-      category: "curhat",
       message: "Cerita anonim untuk pengujian.",
       songRequest: "Lagu — Artis",
       consent: true,
@@ -44,8 +30,6 @@ test("submits an anonymous menfess and copies its one-time credential", async ({
   });
 
   await page.goto("/kirim");
-  await page.getByText("Curhat", { exact: true }).click();
-  await expect(page.getByRole("radio", { name: "Curhat" })).toBeChecked();
   await page.getByLabel("Pesan Menfess").fill("Cerita anonim untuk pengujian.");
   await page.getByLabel("Request Lagu (Opsional)").fill("  Lagu — Artis  ");
   await page.getByRole("checkbox").check();
@@ -73,7 +57,6 @@ test("shows accessible validation without submitting invalid form", async ({ pag
   await page.goto("/kirim");
   await page.getByRole("button", { name: "Kirim Menfess →" }).click();
 
-  await expect(page.getByText("Pilih kategori terlebih dahulu.")).toBeVisible();
   await expect(page.getByText("Pesan menfess wajib diisi.")).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Traktir Admin? 👀" })).toHaveCount(0);
   expect(requests).toBe(0);
@@ -100,7 +83,6 @@ test("previews, removes, and submits one optional photo as multipart", async ({ 
   await page.getByRole("button", { name: "Hapus foto" }).click();
   await expect(page.getByRole("img", { name: "Pratinjau foto terpilih" })).toHaveCount(0);
   await input.setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: bytes });
-  await page.getByText("Curhat", { exact: true }).click();
   await page.getByLabel("Pesan Menfess").fill("Foto uji untuk menfess.");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: /Kirim Menfess/ }).click();
@@ -122,7 +104,6 @@ test("support modal can close without submission and GASSS still sends if the po
     await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ trackingCode, trackingPath: `/lacak#t=${trackingToken}` }) });
   });
   await page.goto("/kirim");
-  await page.getByText("Curhat", { exact: true }).click();
   await page.getByLabel("Pesan Menfess").fill("Pesan tetap utuh.");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Kirim Menfess →" }).click();
@@ -152,7 +133,6 @@ test("failed submission preserves input for retry and does not duplicate a succe
       : JSON.stringify({ trackingCode, trackingPath: `/lacak#t=${trackingToken}` }) });
   });
   await page.goto("/kirim");
-  await page.getByText("Curhat", { exact: true }).click();
   await page.getByLabel("Pesan Menfess").fill("Pesan jangan hilang.");
   await page.getByLabel("Request Lagu (Opsional)").fill("Lagu — Artis");
   await page.getByRole("checkbox").check();

@@ -1,5 +1,13 @@
 # Bawean Menfess — Project Specification
 
+> **V1.1.0 override (19 December 2026):** The owner approved Universal Menfess.
+> The five category choices, category filter, category badge, and
+> category-specific graphic templates described below are historical D2
+> requirements, not V1.1.0 behavior. New submissions do not supply a category;
+> the server binds them to one active legacy category row solely to satisfy
+> the existing non-null foreign key. Old records and legacy category-bearing
+> API submissions remain valid. See [Universal Menfess](UNIVERSAL_MENFESS.md).
+
 ## 1. Document status
 
 - Status: D2 requirements baseline

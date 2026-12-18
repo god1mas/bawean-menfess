@@ -13,7 +13,6 @@ const querySchema = z.object({
   page: z.coerce.number().int().min(1).max(2_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
   status: z.enum(statuses).optional(),
-  category: z.string().trim().min(1).max(32).optional(),
   search: z.string().trim().max(200).optional(),
   sort: z.enum(["asc", "desc"]).default("desc"),
 });
@@ -229,7 +228,6 @@ export function createAdminModerationHandlers(
 
         const query: ModerationQuery = {
           ...parsed.data,
-          ...(parsed.data.category ? { category: parsed.data.category } : {}),
           ...(parsed.data.search ? { search: parsed.data.search } : {}),
         };
         const [dashboard, queue] = await Promise.all([

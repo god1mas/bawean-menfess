@@ -18,7 +18,6 @@ export type ModerationQuery = {
   page: number;
   pageSize: number;
   status?: ModerationStatus;
-  category?: string;
   search?: string;
   sort: "asc" | "desc";
 };
@@ -34,7 +33,7 @@ export class ModerationError extends Error {
 
 type ModerationDatabase = Pick<
   PrismaClient,
-  "$queryRaw" | "$transaction" | "category" | "menfess" | "moderationLog" | "publicationRemoval"
+  "$queryRaw" | "$transaction" | "menfess" | "moderationLog" | "publicationRemoval"
 >;
 
 function isUniqueViolation(error: unknown) {
@@ -52,7 +51,6 @@ function isUniqueViolation(error: unknown) {
 function queueWhere(query: ModerationQuery) {
   return {
     ...(query.status ? { status: query.status } : {}),
-    ...(query.category ? { category: { slug: query.category } } : {}),
     ...(query.search
       ? { message: { contains: query.search, mode: "insensitive" as const } }
       : {}),
@@ -62,15 +60,11 @@ function queueWhere(query: ModerationQuery) {
 export function createAdminModerationRepository(database: ModerationDatabase) {
   return {
     async dashboard() {
-      const [counts, categories, recent] =
+      const [counts, recent] =
         await Promise.all([
           database.menfess.groupBy({
             by: ["status"],
             _count: { _all: true },
-          }),
-          database.category.findMany({
-            orderBy: { sortOrder: "asc" },
-            select: { slug: true, label: true, isActive: true },
           }),
           database.moderationLog.findMany({
             orderBy: { createdAt: "desc" },
@@ -96,7 +90,6 @@ export function createAdminModerationRepository(database: ModerationDatabase) {
           published: counts.find((row) => row.status === "PUBLISHED")?._count._all ?? 0,
           rejected: counts.find((row) => row.status === "REJECTED")?._count._all ?? 0,
         },
-        categories,
         recentActivity: recent,
       };
     },
@@ -121,7 +114,6 @@ export function createAdminModerationRepository(database: ModerationDatabase) {
             version: true,
             submittedAt: true,
             photo: { select: { state: true } },
-            category: { select: { slug: true, label: true } },
           },
         }),
       ]);
@@ -160,7 +152,6 @@ export function createAdminModerationRepository(database: ModerationDatabase) {
               actor: { select: { name: true } },
             },
           },
-          category: { select: { slug: true, label: true } },
           moderationLogs: {
             orderBy: { createdAt: "desc" },
             select: {

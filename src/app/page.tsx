@@ -6,19 +6,11 @@ import { PublicFooter } from "@/components/public/public-footer";
 import { PublicHeader } from "@/components/public/public-header";
 import { SupportLink } from "@/components/public/support-link";
 
-const categories = [
-  ["01", "CONFESS", "Ungkapkan yang selama ini kamu simpan."],
-  ["02", "CURHAT", "Bagikan hari yang berat maupun cerita bahagia."],
-  ["03", "ASK BM", "Cari jawaban dari komunitas Bawean."],
-  ["04", "CONNECT", "Temukan ruang untuk saling terhubung."],
-  ["05", "DISCUSS", "Mulai percakapan yang berarti."],
-] as const;
-
 const steps = [
-  ["01", "Tulis", "Isi pesan dan pilih kategorinya."],
-  ["02", "Kirim", "Terima kredensial pelacakan privat."],
-  ["03", "Moderasi", "Kiriman ditinjau oleh tim."],
-  ["04", "Posting", "Cerita terpilih dipublikasikan manual."],
+  ["01", "Tulis", "Ceritakan apa yang ingin kamu sampaikan."],
+  ["02", "Foto opsional", "Lampirkan satu foto jika perlu, maksimal 1 MiB."],
+  ["03", "Kirim", "Kirim secara anonim untuk dimoderasi."],
+  ["04", "Tracking", "Simpan kode privat untuk memeriksa status."],
 ] as const;
 
 export default function Home() {
@@ -53,14 +45,11 @@ export default function Home() {
           <p className="text-xs font-bold text-bm-gold">APA ITU BAWEAN MENFESS?</p>
           <h2 className="mt-3 max-w-3xl text-[29px] font-extrabold leading-tight text-bm-brand md:text-[41px]">Ruang kecil untuk cerita yang berarti.</h2>
           <p className="mt-4 max-w-3xl text-sm leading-6 text-bm-muted md:text-[17px] md:leading-7">Tempat berbagi cerita, bertanya, dan saling terhubung—tanpa perlu menampilkan identitas pengirim.</p>
-          <p className="mt-14 text-xs font-bold text-bm-gold">PILIH CERITAMU</p>
-          <div className="mt-5 grid gap-4 md:grid-cols-3">
-            {categories.map(([number, label, copy], index) => (
-              <article key={label} className={`rounded-[20px] border border-bm-border p-6 ${index % 2 === 1 ? "bg-bm-mint" : "bg-white"}`}>
-                <p className="text-xs font-bold text-bm-gold">{number} / {label}</p>
-                <h3 className="mt-7 text-lg font-bold leading-7 text-bm-brand md:text-xl">{copy}</h3>
-              </article>
-            ))}
+          <div className="mt-12 rounded-[20px] border border-bm-border bg-bm-mint p-6 md:p-8">
+            <p className="text-xs font-bold text-bm-gold">UNIVERSAL MENFESS</p>
+            <h3 className="mt-3 text-xl font-bold text-bm-brand">Satu ruang untuk berbagai cerita.</h3>
+            <p className="mt-3 max-w-3xl text-sm leading-6 text-bm-muted">Bertanya, berbagi informasi, menyampaikan apresiasi, atau curhat adalah contoh cara bercerita—bukan kategori yang perlu dipilih. Tulis dengan sopan, santai, jelas, dan mudah dipahami. Bahasa Bawean dan slang boleh digunakan.</p>
+            <p className="mt-3 max-w-3xl text-sm leading-6 text-bm-muted">Hindari data pribadi dan informasi sensitif, ujaran kebencian, perundungan, provokasi, spam, serta pelanggaran privasi.</p>
           </div>
         </section>
 

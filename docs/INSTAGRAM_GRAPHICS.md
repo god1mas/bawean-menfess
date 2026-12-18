@@ -1,5 +1,15 @@
 # Instagram graphic generator — local implementation
 
+> **V1.1.0 override:** The active renderer uses only
+> `public/templates/menfess/universal.webp`, proportionally contained on a
+> 1080 × 1350 canvas, and bundled Poppins Regular 400. The five category PNGs
+> below are retained only as legacy backups. Every new and old menfess uses
+> the universal template; category labels are not rendered. Text uses
+> `#0F3D2E`, line height 1.5, measured wrapping, and pagination without silent
+> truncation. Preview and download share the same PNG renderer. The following
+> category-template descriptions are historical. See
+> [Universal Menfess](UNIVERSAL_MENFESS.md) for current behavior.
+
 Status: **local implementation; persistent save and Bulk Delete disabled by default; not deployed**. The owner approved a 30-day
 generated-PNG operational retention target on 13 November 2026. This approval does not
 authorize a Production migration, bucket creation, cron change, or deployment.

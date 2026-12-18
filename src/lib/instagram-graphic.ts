@@ -8,60 +8,35 @@ export const GRAPHIC_WIDTH = 1080;
 export const GRAPHIC_HEIGHT = 1350;
 export const GRAPHIC_MAX_SLIDES = 12;
 
-const PANEL = { left: 112, right: 968, top: 354, bottom: 1020 } as const;
-const TEXT_LEFT = 130;
-const TEXT_WIDTH = 820;
-const TEXT_LINE_HEIGHT = 47;
-const TEXT_FONT_FILE = path.join(process.cwd(), "src", "assets", "fonts", "PlusJakartaSans-Variable.ttf");
-const TEXT_COLOR = "#184E45";
+// Safe interior of the message panel after proportionally containing the
+// 1086 × 1448 template on a 1080 × 1350 canvas. The quote ornaments are outside it.
+const PANEL = { left: 152, right: 928, top: 444, bottom: 1007 } as const;
+const TEXT_WIDTH = PANEL.right - PANEL.left;
+const FONT_FILE = path.join(process.cwd(), "src", "assets", "fonts", "Poppins-Regular.ttf");
+const TEMPLATE_FILE = path.join(process.cwd(), "public", "templates", "menfess", "universal.webp");
+const TEXT_COLOR = "#0F3D2E";
 
-export const graphicTemplates = {
-  confess: "confess.png",
-  curhat: "curhat.png",
-  "ask-bm": "ask-bm.png",
-  connect: "connect.png",
-  discuss: "discuss.png",
-} as const;
-
-export type GraphicCategory = keyof typeof graphicTemplates;
-export type GraphicPhotoOptions = {
-  show: boolean;
-  scale: number;
-  horizontal: number;
-  vertical: number;
-};
+export type GraphicPhotoOptions = { show: boolean; scale: number; horizontal: number; vertical: number };
 export type GraphicLine = { raw: string; display: string };
-export type GraphicSlide = {
-  lines: GraphicLine[];
-  photo: boolean;
-  textTop: number;
-};
+export type GraphicSlide = { lines: GraphicLine[]; photo: boolean; textTop: number };
 export type GraphicLayout = {
-  category: GraphicCategory;
   slides: GraphicSlide[];
+  fontSize: number;
+  lineHeight: number;
+  centerShortText: boolean;
   photoPlacement: { left: number; top: number; width: number; height: number } | null;
 };
 
-const templateCache = new Map<GraphicCategory, Promise<Buffer>>();
+let cachedTemplate: Promise<Buffer> | undefined;
 
-export function isGraphicCategory(value: string): value is GraphicCategory {
-  return Object.hasOwn(graphicTemplates, value);
-}
+export function templatePath() { return TEMPLATE_FILE; }
 
-export function templatePath(category: GraphicCategory) {
-  return path.join(process.cwd(), "public", "templates", "menfess", graphicTemplates[category]);
-}
-
-function templateBytes(category: GraphicCategory) {
-  let pending = templateCache.get(category);
-  if (!pending) {
-    pending = readFile(templatePath(category)).catch((error: unknown) => {
-      templateCache.delete(category);
-      throw error;
-    });
-    templateCache.set(category, pending);
-  }
-  return pending;
+function templateBytes() {
+  cachedTemplate ??= readFile(TEMPLATE_FILE).catch((error: unknown) => {
+    cachedTemplate = undefined;
+    throw error;
+  });
+  return cachedTemplate;
 }
 
 function escapeMarkup(value: string) {
@@ -69,26 +44,31 @@ function escapeMarkup(value: string) {
     .replace(/'/g, "&apos;").replace(/"/g, "&quot;");
 }
 
-async function renderText(text: string, size = 34) {
-  return sharp({
-    text: {
-      text: `<span foreground="${TEXT_COLOR}">${escapeMarkup(text)}</span>`,
-      font: `Plus Jakarta Sans ${size}`,
-      fontfile: TEXT_FONT_FILE,
-      rgba: true,
-      dpi: 72,
-    },
-  }).png().toBuffer({ resolveWithObject: true });
+async function renderText(text: string, size: number) {
+  return sharp({ text: {
+    text: `<span foreground="${TEXT_COLOR}">${escapeMarkup(text)}</span>`,
+    font: `Poppins ${size}`, fontfile: FONT_FILE, rgba: true, dpi: 72,
+  } }).png().toBuffer({ resolveWithObject: true });
 }
 
-async function makeLines(value: string): Promise<GraphicLine[]> {
+function initialFontSize(length: number) {
+  if (length <= 50) return 64;
+  if (length <= 100) return 56;
+  if (length <= 200) return 48;
+  if (length <= 350) return 42;
+  if (length <= 500) return 36;
+  if (length <= 750) return 32;
+  return 28;
+}
+
+async function makeLines(value: string, size: number): Promise<GraphicLine[]> {
   const clusters = Array.from(new Intl.Segmenter("id", { granularity: "grapheme" }).segment(value), (item) => item.segment);
   const widths = new Map<string, number>();
   const measure = async (text: string) => {
     if (!text.trim()) return 0;
     const cached = widths.get(text);
     if (cached !== undefined) return cached;
-    const { info } = await renderText(text);
+    const { info } = await renderText(text, size);
     widths.set(text, info.width);
     return info.width;
   };
@@ -98,8 +78,7 @@ async function makeLines(value: string): Promise<GraphicLine[]> {
     const nextBreak = clusters.findIndex((part, index) => index >= cursor && (part === "\n" || part === "\r" || part === "\r\n"));
     const end = nextBreak < 0 ? clusters.length : nextBreak;
     if (cursor === end) {
-      const raw = clusters[cursor]!;
-      lines.push({ raw, display: "" });
+      lines.push({ raw: clusters[cursor]!, display: "" });
       cursor += 1;
       continue;
     }
@@ -108,24 +87,15 @@ async function makeLines(value: string): Promise<GraphicLine[]> {
     let best = cursor + 1;
     while (low <= high) {
       const middle = Math.floor((low + high) / 2);
-      const candidate = clusters.slice(cursor, middle).join("");
-      if (await measure(candidate) <= TEXT_WIDTH) {
+      if (await measure(clusters.slice(cursor, middle).join("")) <= TEXT_WIDTH) {
         best = middle;
         low = middle + 1;
-      } else {
-        high = middle - 1;
-      }
+      } else high = middle - 1;
     }
     if (best < end) {
       const candidate = clusters.slice(cursor, best);
-      const sentenceEnd = candidate.findLastIndex((part, index) =>
-        /[.!?…]$/u.test(part) && /\s/u.test(candidate[index + 1] ?? ""));
-      if (sentenceEnd >= Math.floor(candidate.length * 0.7)) {
-        best = cursor + sentenceEnd + 2;
-      } else {
-        const lastSpace = candidate.findLastIndex((part) => /\s/u.test(part));
-        if (lastSpace >= Math.floor(candidate.length * 0.55)) best = cursor + lastSpace + 1;
-      }
+      const lastSpace = candidate.findLastIndex((part) => /\s/u.test(part));
+      if (lastSpace >= Math.floor(candidate.length * 0.55)) best = cursor + lastSpace + 1;
     }
     let raw = clusters.slice(cursor, best).join("");
     cursor = best;
@@ -139,78 +109,61 @@ async function makeLines(value: string): Promise<GraphicLine[]> {
 }
 
 export async function layoutGraphic(input: {
-  category: GraphicCategory;
   message: string;
   photo?: Buffer | null;
   photoOptions?: GraphicPhotoOptions;
 }): Promise<GraphicLayout> {
-  if (!input.message.trim() || input.message.length > 1000) {
-    throw new Error("Teks grafis harus berisi 1–1000 karakter.");
-  }
+  if (!input.message.trim() || input.message.length > 1000) throw new Error("Teks grafis harus berisi 1–1000 karakter.");
   const options = input.photoOptions ?? { show: true, scale: 1, horizontal: 0, vertical: 0 };
   if (options.scale < 0.5 || options.scale > 1 || Math.abs(options.horizontal) > 1 || Math.abs(options.vertical) > 1) {
     throw new Error("Pengaturan foto di luar batas aman.");
   }
-  const includePhoto = Boolean(input.photo && options.show);
+  const fontSize = initialFontSize(input.message.length);
+  const lineHeight = Math.round(fontSize * 1.5);
   let photoPlacement: GraphicLayout["photoPlacement"] = null;
-  if (includePhoto && input.photo) {
+  if (input.photo && options.show) {
     if (input.photo.length > 1_048_576) throw new Error("Foto sumber terlalu besar.");
     const meta = await sharp(input.photo, { limitInputPixels: 16_000_000, failOn: "error" }).metadata();
-    if (!meta.width || !meta.height || !["jpeg", "png", "webp"].includes(meta.format ?? "")) {
-      throw new Error("Foto sumber tidak valid.");
-    }
-    const maxWidth = Math.round(700 * options.scale);
-    const maxHeight = Math.round(380 * options.scale);
-    const ratio = Math.min(maxWidth / meta.width, maxHeight / meta.height);
+    if (!meta.width || !meta.height || !["jpeg", "png", "webp"].includes(meta.format ?? "")) throw new Error("Foto sumber tidak valid.");
+    const ratio = Math.min(Math.round(650 * options.scale) / meta.width, Math.round(285 * options.scale) / meta.height);
     const width = Math.max(1, Math.round(meta.width * ratio));
     const height = Math.max(1, Math.round(meta.height * ratio));
-    const left = Math.max(PANEL.left + 25, Math.min(PANEL.right - width - 25,
-      Math.round((GRAPHIC_WIDTH - width) / 2 + options.horizontal * 70)));
-    const top = Math.max(PANEL.top + 20, Math.min(PANEL.bottom - 35 - TEXT_LINE_HEIGHT - 25 - height,
-      Math.round(PANEL.top + 35 + options.vertical * 35)));
+    const left = Math.max(PANEL.left, Math.min(PANEL.right - width, Math.round((GRAPHIC_WIDTH - width) / 2 + options.horizontal * 60)));
+    const top = Math.max(PANEL.top, Math.min(PANEL.bottom - height - lineHeight - 20, Math.round(PANEL.top + 10 + options.vertical * 25)));
     photoPlacement = { left, top, width, height };
   }
 
-  const lines = await makeLines(input.message);
+  const lines = await makeLines(input.message, fontSize);
   const slides: GraphicSlide[] = [];
   let offset = 0;
   while (offset < lines.length) {
     const withPhoto = slides.length === 0 && photoPlacement !== null;
-    const baseTextTop = withPhoto && photoPlacement
-      ? Math.max(PANEL.top + 24, photoPlacement.top + photoPlacement.height + 25)
-      : PANEL.top + 24;
-    const available = Math.floor((PANEL.bottom - baseTextTop - 35) / TEXT_LINE_HEIGHT);
+    const areaTop = withPhoto && photoPlacement ? photoPlacement.top + photoPlacement.height + 20 : PANEL.top;
+    const available = Math.floor((PANEL.bottom - areaTop) / lineHeight);
     if (available < 1) throw new Error("Area teks tidak cukup untuk foto.");
     const count = Math.min(available, lines.length - offset);
-    const textTop = !withPhoto && count <= 5 && count === lines.length - offset
-      ? Math.round((PANEL.top + PANEL.bottom - count * TEXT_LINE_HEIGHT) / 2)
-      : baseTextTop;
-    slides.push({ lines: lines.slice(offset, offset + count), photo: withPhoto, textTop });
+    slides.push({ lines: lines.slice(offset, offset + count), photo: withPhoto,
+      textTop: Math.round((areaTop + PANEL.bottom - count * lineHeight) / 2) });
     offset += count;
     if (slides.length > GRAPHIC_MAX_SLIDES) throw new Error("Teks membutuhkan terlalu banyak slide.");
   }
   if (slides.flatMap((slide) => slide.lines).map((line) => line.raw).join("") !== input.message) {
     throw new Error("Teks tidak utuh setelah paginasi.");
   }
-  return { category: input.category, slides, photoPlacement };
+  return { slides, fontSize, lineHeight, centerShortText: input.message.length <= 100, photoPlacement };
 }
 
-export async function renderGraphicSlide(input: {
-  layout: GraphicLayout;
-  index: number;
-  photo?: Buffer | null;
-}): Promise<Buffer> {
+export async function renderGraphicSlide(input: { layout: GraphicLayout; index: number; photo?: Buffer | null }): Promise<Buffer> {
   const { layout, index } = input;
   const slide = layout.slides[index];
   if (!slide) throw new Error("Nomor slide tidak tersedia.");
-  const background = await sharp(await templateBytes(layout.category))
-    .resize(GRAPHIC_WIDTH, GRAPHIC_HEIGHT, { fit: "fill" }).png().toBuffer();
+  const background = await sharp(await templateBytes())
+    .resize(GRAPHIC_WIDTH, GRAPHIC_HEIGHT, { fit: "contain", background: "#f7f2e9" }).png().toBuffer();
   const overlays: OverlayOptions[] = [];
   if (slide.photo && layout.photoPlacement && input.photo) {
     const placement = layout.photoPlacement;
     const photo = await sharp(input.photo, { limitInputPixels: 16_000_000, failOn: "error" })
-      .rotate().resize(placement.width, placement.height, { fit: "inside", withoutEnlargement: true })
-      .png().toBuffer();
+      .rotate().resize(placement.width, placement.height, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
     const rounded = Buffer.from(`<svg width="${placement.width}" height="${placement.height}"><rect width="100%" height="100%" rx="16" fill="white"/></svg>`);
     const masked = await sharp(photo).resize(placement.width, placement.height, { fit: "contain", background: "transparent" })
       .composite([{ input: rounded, blend: "dest-in" }]).png().toBuffer();
@@ -218,16 +171,16 @@ export async function renderGraphicSlide(input: {
   }
   for (const [lineIndex, line] of slide.lines.entries()) {
     if (!line.display.trim()) continue;
-    const { data, info } = await renderText(line.display);
-    const top = slide.textTop + lineIndex * TEXT_LINE_HEIGHT;
-    if (info.width > TEXT_WIDTH || top + info.height > PANEL.bottom - 30) {
-      throw new Error("Teks grafis melewati area aman.");
-    }
-    overlays.push({ input: data, left: TEXT_LEFT, top });
+    const { data, info } = await renderText(line.display, layout.fontSize);
+    const left = layout.centerShortText ? Math.round((GRAPHIC_WIDTH - info.width) / 2) : PANEL.left;
+    const top = slide.textTop + lineIndex * layout.lineHeight;
+    if (info.width > TEXT_WIDTH || left < PANEL.left || left + info.width > PANEL.right ||
+      top < PANEL.top || top + info.height > PANEL.bottom) throw new Error("Teks grafis melewati area aman.");
+    overlays.push({ input: data, left, top });
   }
   if (layout.slides.length > 1) {
-    const { data } = await renderText(`${index + 1}/${layout.slides.length}`, 19);
-    overlays.push({ input: data, left: 895, top: 985 });
+    const { data, info } = await renderText(`${index + 1}/${layout.slides.length}`, 19);
+    overlays.push({ input: data, left: Math.round((GRAPHIC_WIDTH - info.width) / 2), top: 1030 });
   }
   return sharp(background).composite(overlays).png().toBuffer();
 }

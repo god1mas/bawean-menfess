@@ -10,7 +10,6 @@ describe("administrator graphic editor", () => {
       id: "11111111-1111-4111-8111-111111111111",
       version: 0,
       message: original,
-      category: "Confess",
       status: "PENDING",
       hasPhoto: true,
       persistenceEnabled: false,

@@ -6,7 +6,6 @@ vi.mock("@/lib/prisma", () => ({ prisma: { menfess: { findUnique: vi.fn() } } })
 vi.mock("@/lib/menfess-photo-service", () => ({ downloadPhoto: vi.fn() }));
 vi.mock("@/lib/graphic-render-limit", () => ({ consumeGraphicRenderLimit: vi.fn() }));
 vi.mock("@/lib/instagram-graphic", () => ({
-  isGraphicCategory: (value: string) => value === "confess",
   layoutGraphic: vi.fn(),
   renderGraphicSlide: vi.fn(),
 }));
@@ -41,10 +40,10 @@ describe("administrator graphic route", () => {
     vi.resetAllMocks();
     vi.mocked(getAdminAuthorization).mockResolvedValue({ kind: "authorized", user: { id: randomUUID(), name: "Admin" } });
     vi.mocked(prisma.menfess.findUnique).mockResolvedValue({
-      status: "APPROVED", version: 1, category: { slug: "confess" }, photo: null,
+      status: "APPROVED", version: 1, photo: null,
     } as never);
     vi.mocked(layoutGraphic).mockResolvedValue({
-      category: "confess", slides: [{ lines: [], photo: false, textTop: 380 }], photoPlacement: null,
+      slides: [{ lines: [], photo: false, textTop: 380 }], fontSize: 64, lineHeight: 96, centerShortText: true, photoPlacement: null,
     });
     vi.mocked(renderGraphicSlide).mockResolvedValue(Buffer.from([137, 80, 78, 71]));
     vi.mocked(consumeGraphicRenderLimit).mockResolvedValue(true);
@@ -68,7 +67,7 @@ describe("administrator graphic route", () => {
 
   it("allows preview before approval but download only after approval", async () => {
     vi.mocked(prisma.menfess.findUnique).mockResolvedValue({
-      status: "PENDING", version: 1, category: { slug: "confess" }, photo: null,
+      status: "PENDING", version: 1, photo: null,
     } as never);
     const preview = await POST(request(), context);
     expect(preview.status).toBe(200);
@@ -79,7 +78,7 @@ describe("administrator graphic route", () => {
 
   it("fails closed when an attached private photo is missing", async () => {
     vi.mocked(prisma.menfess.findUnique).mockResolvedValue({
-      status: "APPROVED", version: 1, category: { slug: "confess" }, photo: { state: "ATTACHED" },
+      status: "APPROVED", version: 1, photo: { state: "ATTACHED" },
     } as never);
     vi.mocked(downloadPhoto).mockResolvedValue(null);
     const response = await POST(request(), context);
@@ -95,7 +94,7 @@ describe("administrator graphic route", () => {
 
   it("applies per-instance backpressure without leaving a stuck render slot", async () => {
     const layout: GraphicLayout = {
-      category: "confess", slides: [{ lines: [], photo: false, textTop: 380 }], photoPlacement: null,
+      slides: [{ lines: [], photo: false, textTop: 380 }], fontSize: 64, lineHeight: 96, centerShortText: true, photoPlacement: null,
     };
     let release!: (value: GraphicLayout) => void;
     const gate = new Promise<GraphicLayout>((resolve) => { release = resolve; });

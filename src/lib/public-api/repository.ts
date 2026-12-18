@@ -90,7 +90,7 @@ export function createPublicMenfessRepository(database: PublicDatabase) {
     },
 
     async submitMenfess(
-      categorySlug: string,
+      categorySlug: string | undefined,
       message: string,
       idempotencyKey: string,
       photo?: StagedPhoto,
@@ -118,7 +118,10 @@ export function createPublicMenfessRepository(database: PublicDatabase) {
                   ${credentials.trackingUrlKeyVersion}::smallint,
                   clock_timestamp()
                 FROM app_private.category AS category
-                WHERE category.slug = ${categorySlug} AND category.is_active = true
+                WHERE (${categorySlug ?? null}::text IS NULL OR category.slug = ${categorySlug ?? null})
+                  AND category.is_active = true
+                ORDER BY category.sort_order, category.id
+                LIMIT 1
                 RETURNING id
               `;
               if (!rows[0]) return [];
@@ -150,8 +153,10 @@ export function createPublicMenfessRepository(database: PublicDatabase) {
               ${credentials.trackingUrlKeyVersion}::smallint,
               clock_timestamp()
             FROM app_private.category AS category
-            WHERE category.slug = ${categorySlug}
+            WHERE (${categorySlug ?? null}::text IS NULL OR category.slug = ${categorySlug ?? null})
               AND category.is_active = true
+            ORDER BY category.sort_order, category.id
+            LIMIT 1
             RETURNING true AS inserted
           `;
 
@@ -186,7 +191,7 @@ export function createPublicMenfessRepository(database: PublicDatabase) {
         return existing?.replayable === true &&
           existing.message === message &&
           existing.song_request === (songRequest ?? null) &&
-          existing.category_slug === categorySlug &&
+          (categorySlug === undefined || existing.category_slug === categorySlug) &&
           (photo
             ? existing.photo_digest !== null &&
               Buffer.from(existing.photo_digest).equals(photo.contentSha256)

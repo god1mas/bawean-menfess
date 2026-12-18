@@ -1,9 +1,10 @@
 # Bawean Menfess
 
-Anonymous community confession platform for Bawean. The repository contains
-the deployed D1 schema and D2 rate-limiting migration, anonymous submission
-and tracking, and a provisioned-admin-only moderation dashboard. No production
-application deployment exists yet.
+Anonymous community confession platform for Bawean. Version 1.1.0 changes the
+public experience to Universal Menfess: no category selection, with the same
+anonymous tracking, moderation, optional photo, and administrator controls.
+The database keeps its legacy category relation for existing records and API
+compatibility; see [`docs/UNIVERSAL_MENFESS.md`](docs/UNIVERSAL_MENFESS.md).
 
 ## Stack
 
@@ -63,6 +64,10 @@ tests/unit/                     Vitest tests
 tests/integration/              Disposable PostgreSQL 17 integration tests
 tests/e2e/                      Playwright tests
 ```
+
+The graphic generator uses `public/templates/menfess/universal.webp` and a
+bundled Poppins Regular font for its server-rendered 1080 × 1350 PNG pages.
+Five former category templates remain in the repository as inactive backups.
 
 ## Administrator authentication
 

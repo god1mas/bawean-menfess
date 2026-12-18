@@ -63,7 +63,6 @@ describe("anonymous submission handler", () => {
     const deps = dependencies();
     const response = await createSubmissionHandler(deps)(
       jsonRequest("/api/public/menfess", {
-        category: "curhat",
         message: "Cerita yang aman untuk dimoderasi.",
         consent: true,
         idempotencyKey,
@@ -78,7 +77,7 @@ describe("anonymous submission handler", () => {
     });
     expect(JSON.stringify(body)).not.toMatch(/digest|keyVersion|id|message/i);
     expect(deps.submitMenfess).toHaveBeenCalledWith(
-      "curhat",
+      undefined,
       "Cerita yang aman untuk dimoderasi.",
       idempotencyKey,
       undefined,

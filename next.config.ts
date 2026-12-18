@@ -2,8 +2,8 @@ import type { NextConfig } from "next";
 
 const graphicTraceFiles = [
   "./certificates/supabase-prod-ca-2021.crt",
-  "./public/templates/menfess/*.png",
-  "./src/assets/fonts/PlusJakartaSans-Variable.ttf",
+  "./public/templates/menfess/universal.webp",
+  "./src/assets/fonts/Poppins-Regular.ttf",
 ];
 
 const nextConfig: NextConfig = {

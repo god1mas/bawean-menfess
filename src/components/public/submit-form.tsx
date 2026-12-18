@@ -13,8 +13,7 @@ import { copyText } from "@/lib/clipboard";
 import { ClientRequestError, requestJson } from "@/lib/client-json";
 import { MAX_PHOTO_BYTES } from "@/lib/menfess-photo-constants";
 
-type Category = { slug: string; label: string };
-type FieldErrors = Partial<Record<"category" | "message" | "songRequest" | "consent" | "photo", string>>;
+type FieldErrors = Partial<Record<"message" | "songRequest" | "consent" | "photo", string>>;
 type SubmitSuccess = { trackingCode: string; trackingPath: string };
 
 function createSubmissionIdempotencyKey() {
@@ -29,9 +28,6 @@ function createSubmissionIdempotencyKey() {
 }
 
 export function SubmitForm() {
-  const [categories, setCategories] = useState<Category[] | null>(null);
-  const [categoryError, setCategoryError] = useState<string>();
-  const [category, setCategory] = useState("");
   const [message, setMessage] = useState("");
   const [songRequest, setSongRequest] = useState("");
   const [consent, setConsent] = useState(false);
@@ -76,41 +72,6 @@ export function SubmitForm() {
   }
 
   useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadCategories() {
-      try {
-        const body = await requestJson<{
-          categories?: Category[];
-        }>(
-          "/api/public/categories",
-          { cache: "no-store", signal: controller.signal },
-          {
-            fallbackMessage: "Kategori belum dapat dimuat.",
-            timeoutMessage: "Pemuatan kategori terlalu lama. Coba lagi.",
-          },
-        );
-
-        if (!body.categories) {
-          throw new ClientRequestError("Kategori belum dapat dimuat.");
-        }
-
-        setCategories(body.categories);
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return;
-        }
-
-        setCategoryError("Kategori belum tersedia. Coba muat ulang halaman ini.");
-        setCategories([]);
-      }
-    }
-
-    void loadCategories();
-    return () => controller.abort();
-  }, []);
-
-  useEffect(() => {
     if (success) {
       successHeading.current?.focus();
     }
@@ -133,7 +94,6 @@ export function SubmitForm() {
     if (submitting.current || pending || supportOpen) return;
     const nextErrors: FieldErrors = {};
 
-    if (!category) nextErrors.category = "Pilih kategori terlebih dahulu.";
     if (!message.trim()) nextErrors.message = "Pesan menfess wajib diisi.";
     if (message.trim().length > 1_000) {
       nextErrors.message = "Pesan menfess maksimal 1.000 karakter.";
@@ -173,7 +133,6 @@ export function SubmitForm() {
       idempotencyKey.current ??= createSubmissionIdempotencyKey();
       const form = photo ? new FormData() : undefined;
       if (form && photo) {
-        form.set("category", category);
         form.set("message", message);
         form.set("songRequest", songRequest.trim());
         form.set("consent", String(consent));
@@ -189,7 +148,6 @@ export function SubmitForm() {
           method: "POST",
           ...(form ? {} : { headers: { "Content-Type": "application/json" } }),
           body: form ?? JSON.stringify({
-            category,
             message,
             songRequest: songRequest.trim(),
             consent,
@@ -216,7 +174,6 @@ export function SubmitForm() {
     } catch (error) {
       if (error instanceof ClientRequestError && error.fields) {
         setErrors({
-          category: error.fields.category,
           message: error.fields.message,
           songRequest: error.fields.songRequest,
           consent: error.fields.consent,
@@ -240,7 +197,6 @@ export function SubmitForm() {
         result={success}
         headingRef={successHeading}
         onReset={() => {
-          setCategory("");
           setMessage("");
           setSongRequest("");
           setConsent(false);
@@ -253,47 +209,8 @@ export function SubmitForm() {
     );
   }
 
-  const categoriesUnavailable = categories?.length === 0;
-
   return (
     <form onSubmit={handleSubmit} className="space-y-7" noValidate>
-      <fieldset disabled={pending || categoriesUnavailable}>
-        <legend className="text-sm font-bold text-bm-brand">Pilih kategori</legend>
-        <div className="mt-3 flex flex-wrap gap-2.5">
-          {categories === null ? (
-            <span className="text-sm text-bm-muted">Memuat kategori...</span>
-          ) : null}
-          {categories?.map((item) => (
-            <label key={item.slug} className="cursor-pointer">
-              <input
-                type="radio"
-                name="category"
-                value={item.slug}
-                checked={category === item.slug}
-                onChange={() => {
-                  setCategory(item.slug);
-                  setErrors((current) => ({ ...current, category: undefined }));
-                }}
-                className="peer sr-only"
-              />
-              <span className="block rounded-full bg-bm-page px-4 py-2.5 text-xs font-bold text-bm-brand transition-colors peer-checked:bg-bm-brand peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-bm-brand">
-                {item.label}
-              </span>
-            </label>
-          ))}
-        </div>
-        {categoryError ? (
-          <p className="mt-3 text-sm text-red-700" role="alert">
-            {categoryError}
-          </p>
-        ) : null}
-        {errors.category ? (
-          <p className="mt-3 text-sm text-red-700" role="alert">
-            {errors.category}
-          </p>
-        ) : null}
-      </fieldset>
-
       <div>
         <label htmlFor="message" className="text-sm font-bold text-bm-brand">
           Pesan Menfess
@@ -410,7 +327,7 @@ export function SubmitForm() {
             className="mt-0.5 size-5 shrink-0 accent-[var(--bm-bg-brand)]"
           />
           <span>
-            Saya memahami bahwa pesan, kategori, request lagu, dan foto bila dipilih akan disimpan untuk moderasi,
+            Saya memahami bahwa pesan, request lagu, dan foto bila dipilih akan disimpan untuk moderasi,
             pesan dapat ditolak, dan persetujuan tidak menjamin publikasi. Saya
             telah membaca{" "}
             <Link
@@ -448,7 +365,7 @@ export function SubmitForm() {
       <button
         ref={submitButton}
         type="submit"
-        disabled={pending || categories === null || categoriesUnavailable}
+        disabled={pending}
         className="w-full rounded-[14px] bg-bm-brand px-6 py-4 text-sm font-bold text-white transition-colors hover:bg-bm-deep focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-bm-brand disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
       >
         {pending ? "Mengirim..." : "Kirim Menfess →"}

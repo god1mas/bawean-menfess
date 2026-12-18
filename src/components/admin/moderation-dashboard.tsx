@@ -13,7 +13,6 @@ import { SavedGraphicManager } from "@/components/admin/saved-graphic-manager";
 
 export type Status = "PENDING" | "APPROVED" | "REJECTED" | "PUBLISHED";
 export type ModerationAction = "APPROVE" | "REJECT" | "PUBLISH" | "REMOVE_PUBLICATION";
-type Category = { slug: string; label: string; isActive: boolean };
 export type QueueItem = {
   id: string;
   message: string;
@@ -22,7 +21,6 @@ export type QueueItem = {
   version: number;
   submittedAt: string;
   hasPhoto?: boolean;
-  category: { slug: string; label: string };
 };
 type Activity = {
   id: string;
@@ -42,7 +40,6 @@ export type DashboardData = {
     published: number;
     rejected: number;
   };
-  categories: Category[];
   recentActivity: Activity[];
   queue: {
     items: QueueItem[];
@@ -345,7 +342,6 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
   const [detailSource, setDetailSource] = useState<"server" | "cache">();
   const [detailRetry, setDetailRetry] = useState(0);
   const [status, setStatus] = useState<Status | "">("PENDING");
-  const [category, setCategory] = useState("");
   const [sort, setSort] = useState<"asc" | "desc">("desc");
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
@@ -375,10 +371,9 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
       sort,
     });
     if (status) params.set("status", status);
-    if (category) params.set("category", category);
     if (appliedSearch) params.set("search", appliedSearch);
     return params.toString();
-  }, [appliedSearch, category, page, sort, status]);
+  }, [appliedSearch, page, sort, status]);
   const selectedDetail =
     selectedId && detail?.id === selectedId ? detail : undefined;
   const selectedQueuePreview =
@@ -798,26 +793,6 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
                 </select>
               </label>
               <label className="text-xs font-bold text-bm-brand">
-                Kategori
-                <select
-                  value={category}
-                  onChange={(event) => {
-                    changeQueueFilter(() => {
-                      setCategory(event.target.value);
-                      setPage(1);
-                    });
-                  }}
-                  className="mt-1.5 h-11 w-full rounded-xl border border-bm-border bg-white px-3 text-sm font-normal text-bm-text"
-                >
-                  <option value="">Semua kategori</option>
-                  {data?.categories.map((item) => (
-                    <option key={item.slug} value={item.slug}>
-                      {item.label}{item.isActive ? "" : " (nonaktif)"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="text-xs font-bold text-bm-brand">
                 Urutan tanggal
                 <select
                   value={sort}
@@ -877,9 +852,6 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
                         <span className="flex items-center gap-2">
                           <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${statusStyle(item.status)}`}>
                             {statusLabels[item.status]}
-                          </span>
-                          <span className="text-xs font-semibold text-bm-gold">
-                            {item.category.label}
                           </span>
                         </span>
                         <time className="text-xs text-bm-muted" dateTime={item.submittedAt}>
@@ -1065,7 +1037,6 @@ export function SubmissionDetail({
             <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${statusStyle(displayItem.status)}`}>
               {statusLabels[displayItem.status]}
             </span>
-            <span className="text-xs font-bold text-bm-gold">{displayItem.category.label}</span>
           </div>
           <p className="mt-3 text-xs text-bm-muted">
             Dikirim {formatDate(displayItem.submittedAt)} · versi {displayItem.version}
@@ -1255,7 +1226,6 @@ export function SubmissionDetail({
           id={displayItem.id}
           version={displayItem.version}
           message={displayItem.message}
-          category={displayItem.category.label}
           status={displayItem.status}
           hasPhoto={Boolean(displayItem.hasPhoto)}
           persistenceEnabled={generatedGraphicPersistenceEnabled}
@@ -1386,7 +1356,7 @@ export function ModerationConfirmationDialog({
         </p>
         <div className="mt-5 rounded-xl bg-bm-admin-surface-soft p-4">
           <p className="text-xs font-bold text-bm-brand">
-            {detail.category.label} · {detail.id.slice(0, 8)}
+            Referensi internal · {detail.id.slice(0, 8)}
           </p>
           <p className="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-sm leading-6 text-bm-text">
             {detail.message}

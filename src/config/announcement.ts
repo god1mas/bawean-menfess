@@ -1,3 +1,3 @@
 export const announcementConfig = {
-  enabled: true,
+  enabled: false,
 } as const;

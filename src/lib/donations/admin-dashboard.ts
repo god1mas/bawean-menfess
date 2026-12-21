@@ -43,7 +43,7 @@ export async function getDonationAdminDashboard(
   const [count, amount, donors, statusCounts, rows] = await Promise.all([
     database.donation.count({ where }),
     database.donation.aggregate({ where, _sum: { amountRaw: true } }),
-    database.donation.groupBy({ by: ["donorId"], where }),
+    database.donation.groupBy({ by: ["donorId", "source"], where }),
     database.donation.groupBy({ by: ["visibility"], where, _count: { _all: true } }),
     database.donation.findMany({
       where,

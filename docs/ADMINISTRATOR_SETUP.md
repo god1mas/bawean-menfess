@@ -1,5 +1,11 @@
 # Administrator setup
 
+## Donation administration (Phase 06)
+
+An existing authorized administrator uses `/admin/donasi` for donation statistics, transaction review, and historical CSV import. This does not create a new administrator or expose donor email/HMAC/proof digests. Private donor messages are visible only in this authenticated admin page; do not copy them into public reports. For `PUBLIC`, compare the exact one-time consent code and Saweria transaction ID in the official Saweria dashboard before checking the attestation box. Webhook message text alone is never sufficient. `REJECT` keeps the donation private; `HIDE`/`UNHIDE` are audited and cannot bypass consent.
+
+Use the downloadable CSV template only after separate Production import approval. Maximum 100 rows/128 KiB per batch. The server validates again after client preview. Review conflict row numbers without logging or pasting raw CSV/email; a conflict aborts the whole batch. Imported historical donations always show “Hamba Allah.” The Phase 06 schema migrations are required before these controls can run in Production.
+
 ## Status
 
 - **IMPLEMENTED:** interactive, owner-connection bootstrap CLI.

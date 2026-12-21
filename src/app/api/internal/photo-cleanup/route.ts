@@ -19,6 +19,19 @@ export async function GET(request: Request) {
     return new Response(null, { status: 401, headers });
   }
   try {
+    let expiredConsentDeleted = 0;
+    let consentCleanupFailed = false;
+    try {
+      const rows = await prisma.$queryRaw<Array<{ removed: number }>>`
+        SELECT app_private.prune_expired_donation_consent(100) AS removed
+      `;
+      expiredConsentDeleted = rows[0]?.removed ?? 0;
+    } catch (error) {
+      consentCleanupFailed = true;
+      console.error("[photo-cleanup] Donation consent cleanup failed", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
     let photos: Awaited<ReturnType<typeof reconcilePhotos>> | null = null;
     let photoCleanupFailed = false;
     try {
@@ -48,8 +61,8 @@ export async function GET(request: Request) {
     });
     const bulk = openJob ? await advanceBulkDelete(openJob.id, openJob.actorUserId) : null;
     const backlog = await generatedGraphicCleanupBacklog();
-    return Response.json({ photos, graphics, bulk, backlog }, {
-      status: photoCleanupFailed || photos?.failed || graphics.failed || backlog.overdue ? 503 : 200, headers,
+    return Response.json({ photos, graphics, bulk, backlog, expiredConsentDeleted }, {
+      status: consentCleanupFailed || photoCleanupFailed || photos?.failed || graphics.failed || backlog.overdue ? 503 : 200, headers,
     });
   } catch (error) {
     console.error("[photo-cleanup] Reconciliation failed", {

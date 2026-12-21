@@ -1,5 +1,9 @@
 # Production release runbook
 
+## Phase 06 V1.2.0 donation release boundary
+
+The feature-branch checkpoint pushes are not deployments; `vercel.json` excludes `feature/saweria-leaderboard-v1.2.0` from automatic deployments. Do not enable the Saweria webhook or import real historical records as part of local QA. Before a separately approved Production release, verify the three Phase 06 additive migration checksums and schema drift, obtain a current restorable backup, apply only approved pending migrations, then verify audit/consent trigger, `legacy_public_id`, owner-controlled cleanup function, RLS and least-privilege grants. Deploy only after database compatibility passes, keeping deployment protection enabled until authorized smoke tests finish. Confirm the already configured protected cron can invoke the shared cleanup endpoint; otherwise expired unused consent cleanup is operationally pending. Rollback of code does not reverse schema or imported rows; no automatic destructive rollback is authorized.
+
 ## Release state vocabulary
 
 - **IMPLEMENTED:** present in the local release tree.

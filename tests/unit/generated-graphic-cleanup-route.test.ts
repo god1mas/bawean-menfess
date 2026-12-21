@@ -4,7 +4,7 @@ vi.mock("@/lib/menfess-photo-service", () => ({ reconcilePhotos: vi.fn() }));
 vi.mock("@/lib/generated-graphic-service", () => ({
   reconcileGeneratedGraphics: vi.fn(), generatedGraphicCleanupBacklog: vi.fn(), advanceBulkDelete: vi.fn(),
 }));
-vi.mock("@/lib/prisma", () => ({ prisma: { generatedGraphicJob: { findFirst: vi.fn() } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { $queryRaw: vi.fn(), generatedGraphicJob: { findFirst: vi.fn() } } }));
 
 import { GET } from "../../src/app/api/internal/photo-cleanup/route";
 import { reconcilePhotos } from "../../src/lib/menfess-photo-service";
@@ -26,6 +26,7 @@ beforeEach(() => {
   vi.mocked(reconcileGeneratedGraphics).mockResolvedValue({ queued: 0, deleted: 0, failed: 0, skipped: 0, processed: 0 });
   vi.mocked(generatedGraphicCleanupBacklog).mockResolvedValue({ eligible: 0, overdue: 0, heldExpired: 0, retrying: 0 });
   vi.mocked(prisma.generatedGraphicJob.findFirst).mockResolvedValue(null);
+  vi.mocked(prisma.$queryRaw).mockResolvedValue([{ removed: 0 }]);
 });
 afterEach(() => {
   if (previousSecret === undefined) delete process.env.CRON_SECRET;
@@ -37,6 +38,7 @@ describe("generated PNG scheduled cleanup", () => {
     expect((await GET(request(false))).status).toBe(401);
     expect(reconcilePhotos).not.toHaveBeenCalled();
     expect(reconcileGeneratedGraphics).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
   it("drains multiple batches and stops when the backlog is short", async () => {
@@ -48,6 +50,7 @@ describe("generated PNG scheduled cleanup", () => {
     expect(response.status).toBe(200);
     expect(reconcileGeneratedGraphics).toHaveBeenCalledTimes(3);
     expect((await response.json()).graphics).toMatchObject({ deleted: 60, processed: 60, passes: 3 });
+    expect(prisma.$queryRaw).toHaveBeenCalledOnce();
   });
 
   it("caps work at four passes and reports overdue non-held assets as failure", async () => {

@@ -47,7 +47,7 @@ try {
       Run 'npm.cmd' @('run','test:postgres')
     }
     '06.4' {
-      $files = @('prisma/migrations/20261222150000_add_donation_consent_retention/migration.sql','docs/SAWERIA_LEADERBOARD.md','docs/ADMINISTRATOR_SETUP.md','docs/PRODUCTION_RELEASE_RUNBOOK.md','tests/integration/donation-retention.integration.test.ts','scripts/phase-06.ps1')
+      $files = @('prisma/migrations/20261222150000_add_donation_consent_retention/migration.sql','src/app/api/internal/photo-cleanup/route.ts','src/lib/donations/admin-dashboard.ts','scripts/test/run-postgres-integration.mjs','tests/unit/generated-graphic-cleanup-route.test.ts','docs/SAWERIA_LEADERBOARD.md','docs/ADMINISTRATOR_SETUP.md','docs/PRODUCTION_RELEASE_RUNBOOK.md','tests/integration/donation-retention.integration.test.ts','scripts/phase-06.ps1')
       $message = 'docs(donations): finalize retention and Phase 06 QA'
       Run 'npm.cmd' @('run','prisma:validate')
       Run 'npm.cmd' @('run','prisma:generate')
@@ -76,7 +76,10 @@ try {
   Run 'git' (@('add','--') + $files)
   $staged = @(& git diff --cached --name-only)
   if ($LASTEXITCODE -ne 0 -or @(Compare-Object ($files | Sort-Object) ($staged | Sort-Object)).Count -ne 0) { throw 'Staged manifest mismatch.' }
+  if (@($staged | Where-Object { $_ -match '(^|/)(\.env($|\.)|\.vercel/|.*\.(?:pem|key|gpg)$)' }).Count -gt 0) { throw 'Sensitive file in staged manifest.' }
   Run 'git' @('diff','--cached','--check')
+  $stagedPatch = (& git diff --cached --unified=0) -join "`n"
+  if ($LASTEXITCODE -ne 0 -or $stagedPatch -match '-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|postgres(?:ql)?://[^\s:@]+:[^\s@]+@') { throw 'Potential credential in staged diff.' }
   Run 'git' @('commit','-m',$message)
   $localHead = (& git rev-parse HEAD).Trim()
   if ($LASTEXITCODE -ne 0) { throw 'Could not verify commit.' }

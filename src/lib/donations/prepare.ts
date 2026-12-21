@@ -1,0 +1,31 @@
+import "server-only";
+import type { SaweriaPayload } from "./payload";
+import { donorIdentityHash, redactDonorText } from "./identity";
+import { DONOR_IDENTITY_KEY_VERSION } from "./environment";
+
+export function prepareSaweriaDonation(
+  payload: SaweriaPayload,
+  identityKey: Buffer,
+  receivedAt = new Date(),
+) {
+  const identityHash = donorIdentityHash(payload.donator_email, identityKey);
+  const displayName = Array.from(redactDonorText(payload.donator_name, payload.donator_email).trim())
+    .slice(0, 120).join("") || "Hamba Allah";
+  const message = Array.from(redactDonorText(payload.message, payload.donator_email))
+    .slice(0, 4000).join("").trim() || null;
+
+  return {
+    saweriaId: payload.id.toLowerCase(),
+    amountRaw: payload.amount_raw,
+    displayName,
+    identityHash,
+    identityKeyVersion: identityHash ? DONOR_IDENTITY_KEY_VERSION : null,
+    message,
+    // created_at is not part of the provider's HMAC; use server receipt time.
+    donatedAt: receivedAt,
+    visibility: "PENDING" as const,
+    source: "SAWERIA_WEBHOOK" as const,
+  };
+}
+
+export type PreparedSaweriaDonation = ReturnType<typeof prepareSaweriaDonation>;

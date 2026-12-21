@@ -122,7 +122,7 @@ export function SubmitForm() {
     setSupportOpen(false);
     if (openSaweria) {
       try {
-        window.open("https://saweria.co/baweanmenfess", "_blank", "noopener,noreferrer");
+          window.open("/donatur/dukung", "_blank", "noopener,noreferrer");
       } catch {
         // Popup blocking must never block the free menfess submission.
       }

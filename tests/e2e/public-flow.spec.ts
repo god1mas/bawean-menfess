@@ -118,7 +118,7 @@ test("support modal can close without submission and GASSS still sends if the po
   await page.getByRole("button", { name: "Kirim Menfess →" }).click();
   await page.getByRole("button", { name: "GASSS 🔥" }).click();
   expect(await page.evaluate(() => (window as typeof window & { __saweriaOpen?: string[] }).__saweriaOpen)).toEqual([
-    "https://saweria.co/baweanmenfess", "_blank", "noopener,noreferrer",
+    "/donatur/dukung", "_blank", "noopener,noreferrer",
   ]);
   await expect(page.getByRole("heading", { name: "Menfess berhasil dikirim." })).toBeVisible();
   expect(requests).toBe(1);

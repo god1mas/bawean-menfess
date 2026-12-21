@@ -5,6 +5,7 @@ import type { Route } from "next";
 import { PublicFooter } from "@/components/public/public-footer";
 import { PublicHeader } from "@/components/public/public-header";
 import { SupportLink } from "@/components/public/support-link";
+import { DonationLeaderboard } from "@/components/public/donation-leaderboard";
 
 const steps = [
   ["01", "Tulis", "Ceritakan apa yang ingin kamu sampaikan."],
@@ -75,6 +76,7 @@ export default function Home() {
           <div><h2 className="text-2xl font-bold md:text-[31px]">Ada cerita yang masih kamu simpan?</h2><p className="mt-3 text-sm text-[#dfebe4] md:text-base">Mungkin sekarang waktunya berbagi.</p></div>
           <Link href={"/kirim" as Route} className="mt-7 inline-block rounded-[14px] bg-bm-accent px-6 py-4 text-sm font-bold text-bm-brand md:mt-0">Mulai Bercerita ↗</Link>
         </section>
+        <div className="mt-8"><DonationLeaderboard compact /></div>
       </main>
       <PublicFooter />
     </>

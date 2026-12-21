@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { siteConfig } from "@/config/site";
 
 type SupportLinkProps = {
   children?: ReactNode;
@@ -14,9 +13,7 @@ export function SupportLink({
 }: SupportLinkProps) {
   return (
     <a
-      href={siteConfig.supportUrl}
-      target="_blank"
-      rel="noopener noreferrer"
+      href="/donatur/dukung"
       className={className}
     >
       {showIcon ? <span aria-hidden="true">💚 </span> : null}

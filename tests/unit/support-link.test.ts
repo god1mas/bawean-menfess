@@ -4,27 +4,30 @@ import { describe, expect, it } from "vitest";
 import Home from "../../src/app/page";
 import AboutPage from "../../src/app/tentang/page";
 import { PublicFooter } from "../../src/components/public/public-footer";
+import SupportChoicePage from "../../src/app/donatur/dukung/page";
 
 const SUPPORT_URL = "https://saweria.co/baweanmenfess";
 
 describe("Saweria support links", () => {
-  it("renders a secure external link in all three approved locations", () => {
+  it("routes all three support locations through consent choice with secure Saweria links", () => {
     const homepage = renderToStaticMarkup(createElement(Home));
     const about = renderToStaticMarkup(createElement(AboutPage));
     const footer = renderToStaticMarkup(createElement(PublicFooter));
 
     for (const markup of [homepage, about, footer]) {
-      expect(markup).toContain(`href="${SUPPORT_URL}"`);
-      expect(markup).toContain('target="_blank"');
-      expect(markup).toContain('rel="noopener noreferrer"');
+      expect(markup).toContain('href="/donatur/dukung"');
       expect(markup).toContain("Dukung Kami");
     }
+    const choice = renderToStaticMarkup(createElement(SupportChoicePage));
+    expect(choice).toContain(`href="${SUPPORT_URL}"`);
+    expect(choice).toContain('target="_blank"');
+    expect(choice).toContain('rel="noopener noreferrer"');
   });
 
   it("places homepage support directly after the tracking CTA", () => {
     const homepage = renderToStaticMarkup(createElement(Home));
     const trackingPosition = homepage.indexOf("Lacak Menfess");
-    const supportPosition = homepage.indexOf(SUPPORT_URL);
+    const supportPosition = homepage.indexOf('href="/donatur/dukung"');
 
     expect(trackingPosition).toBeGreaterThan(-1);
     expect(supportPosition).toBeGreaterThan(trackingPosition);

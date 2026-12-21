@@ -1,7 +1,6 @@
 import { createSaweriaWebhookHandler } from "@/lib/donations/webhook-handler";
 import { persistSaweriaDonation } from "@/lib/donations/repository";
 
-export const runtime = "nodejs";
 
 const handle = createSaweriaWebhookHandler(async (input) => {
   // Disabled and rejected requests never initialize the database.

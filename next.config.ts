@@ -4,6 +4,7 @@ const graphicTraceFiles = [
   "./certificates/supabase-prod-ca-2021.crt",
   "./public/templates/menfess/universal.webp",
   "./src/assets/fonts/Poppins-Regular.ttf",
+  "./src/assets/emoji/twemoji/*.svg",
 ];
 
 const nextConfig: NextConfig = {

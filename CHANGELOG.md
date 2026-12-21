@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1 — Unreleased
+
+- Render supported emoji as bundled, colored Twemoji SVGs alongside Poppins
+  text in generated PNG and ZIP graphics; no runtime CDN requests.
+- Preserve the V1.1.0 template, layout, pagination, and text-only rendering.
+- Unsupported emoji display a neutral question-mark marker rather than a
+  missing-font box. Twemoji artwork is attributed in
+  `src/assets/emoji/twemoji/README.md` under CC BY 4.0.
+
 ## 1.1.0 — Unreleased
 
 - Replaced category selection and presentation with Universal Menfess while

@@ -1,5 +1,14 @@
 # Instagram graphic generator — local implementation
 
+> **V1.1.1 emoji fix:** Supported emoji are rendered from bundled Twemoji
+> v17.0.3 SVG artwork, not from Poppins or a runtime CDN. The assets and
+> CC BY 4.0 license are documented in
+> `src/assets/emoji/twemoji/README.md`. When publishing graphics containing
+> Twemoji artwork, retain attribution: “Twemoji by Twitter and contributors,
+> CC BY 4.0” with a link to the Twemoji project or license. Unsupported emoji
+> show a neutral marker rather than an empty Unicode box. Text-only graphics
+> continue through the unchanged V1.1.0 text-rendering path.
+
 > **V1.1.0 override:** The active renderer uses only
 > `public/templates/menfess/universal.webp`, proportionally contained on a
 > 1080 × 1350 canvas, and bundled Poppins Regular 400. The five category PNGs

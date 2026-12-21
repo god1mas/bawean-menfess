@@ -39,6 +39,22 @@ describe("official Instagram templates", () => {
 });
 
 describe("measured graphic pagination", () => {
+  it("renders required emoji sequences, keycaps, and mixed whitespace without clipping", async () => {
+    const message = "😂 😭 🤣 🥹 🥰 😍 ❤️ 🙏 🫶 🫶🏻 🔥 👍🏻 🇮🇩 👨‍👩‍👧‍👦\n1️⃣ #️⃣  Halo  Bawean";
+    const layout = await layoutGraphic({ message });
+    expect(layout.slides.flatMap((slide) => slide.lines).map((line) => line.raw).join("")).toBe(message);
+    for (let index = 0; index < layout.slides.length; index += 1) {
+      const image = await renderGraphicSlide({ layout, index });
+      expect((await sharp(image).metadata()).format).toBe("png");
+    }
+  }, 30_000);
+
+  it("uses a safe marker for unsupported emoji instead of failing the export", async () => {
+    const layout = await layoutGraphic({ message: "Simbol 🐲 tetap terlihat" });
+    const image = await renderGraphicSlide({ layout, index: 0 });
+    expect((await sharp(image).metadata()).width).toBe(GRAPHIC_WIDTH);
+  });
+
   it("retains every original character across slides, including Unicode, newlines, and long words", async () => {
     const message = `Halo 😊 & <Bawean>\n${"terimakasih".repeat(40)}\n\n${"Cerita panjang. ".repeat(25)}`;
     const layout = await layoutGraphic({ message });

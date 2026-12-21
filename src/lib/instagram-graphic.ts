@@ -13,8 +13,17 @@ export const GRAPHIC_MAX_SLIDES = 12;
 const PANEL = { left: 152, right: 928, top: 444, bottom: 1007 } as const;
 const TEXT_WIDTH = PANEL.right - PANEL.left;
 const FONT_FILE = path.join(process.cwd(), "src", "assets", "fonts", "Poppins-Regular.ttf");
+const EMOJI_DIR = path.join(process.cwd(), "src", "assets", "emoji", "twemoji");
 const TEMPLATE_FILE = path.join(process.cwd(), "public", "templates", "menfess", "universal.webp");
 const TEXT_COLOR = "#0F3D2E";
+const EMOJI_ASSETS = new Set([
+  "1f602", "1f62d", "1f923", "1f979", "1f970", "1f60d", "2764", "1f64f",
+  "1faf6", "1faf6-1f3fb", "1f525", "1f44d-1f3fb", "1f1ee-1f1e9",
+  "1f468-200d-1f469-200d-1f467-200d-1f466",
+  ...Array.from({ length: 10 }, (_, digit) => `${(0x30 + digit).toString(16)}-20e3`),
+  "23-20e3", "2a-20e3",
+]);
+const emojiPattern = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
 
 export type GraphicPhotoOptions = { show: boolean; scale: number; horizontal: number; vertical: number };
 export type GraphicLine = { raw: string; display: string };
@@ -28,6 +37,8 @@ export type GraphicLayout = {
 };
 
 let cachedTemplate: Promise<Buffer> | undefined;
+const cachedEmoji = new Map<string, Promise<Buffer>>();
+const cachedEmojiPng = new Map<string, Promise<Buffer>>();
 
 export function templatePath() { return TEMPLATE_FILE; }
 
@@ -51,6 +62,78 @@ async function renderText(text: string, size: number) {
   } }).png().toBuffer({ resolveWithObject: true });
 }
 
+function graphemes(value: string) {
+  return Array.from(new Intl.Segmenter("id", { granularity: "grapheme" }).segment(value), (item) => item.segment);
+}
+
+function emojiKey(cluster: string) {
+  return Array.from(cluster).map((point) => point.codePointAt(0)!)
+    .filter((point) => point !== 0xfe0e && point !== 0xfe0f)
+    .map((point) => point.toString(16)).join("-");
+}
+
+function emojiBytes(key: string) {
+  let bytes = cachedEmoji.get(key);
+  if (!bytes) {
+    bytes = readFile(path.join(EMOJI_DIR, `${key}.svg`));
+    cachedEmoji.set(key, bytes);
+  }
+  return bytes;
+}
+
+function emojiPng(key: string, size: number) {
+  const cacheKey = `${key}:${size}`;
+  let png = cachedEmojiPng.get(cacheKey);
+  if (!png) {
+    png = emojiBytes(key).then((bytes) => sharp(bytes).resize(size, size).png().toBuffer());
+    cachedEmojiPng.set(cacheKey, png);
+  }
+  return png;
+}
+
+async function renderInline(text: string, size: number) {
+  const clusters = graphemes(text);
+  if (!clusters.some((cluster) => emojiPattern.test(cluster))) return renderText(text, size);
+
+  const parts: Array<{ kind: "text" | "space" | "emoji"; value: string }> = [];
+  for (const cluster of clusters) {
+    const kind = emojiPattern.test(cluster) ? "emoji" : /^\s+$/u.test(cluster) ? "space" : "text";
+    const previous = parts.at(-1);
+    if (previous && previous.kind === kind && kind !== "emoji") previous.value += cluster;
+    else parts.push({ kind, value: cluster });
+  }
+
+  const anchor = await renderText("A", size);
+  const emojiSize = Math.round(size * 0.95);
+  const segments: Array<{ data?: Buffer; width: number; height: number }> = [];
+  for (const part of parts) {
+    if (part.kind === "space") {
+      const pair = await renderText(`A${part.value}A`, size);
+      segments.push({ width: Math.max(0, pair.info.width - 2 * anchor.info.width), height: 0 });
+    } else if (part.kind === "text") {
+      const rendered = await renderText(part.value, size);
+      segments.push({ data: rendered.data, width: rendered.info.width, height: rendered.info.height });
+    } else {
+      const key = emojiKey(part.value);
+      const data = EMOJI_ASSETS.has(key)
+        ? await emojiPng(key, emojiSize)
+        : await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72"><circle cx="36" cy="36" r="32" fill="#0F3D2E"/><text x="36" y="52" font-family="sans-serif" font-size="48" text-anchor="middle" fill="white">?</text></svg>'))
+          .resize(emojiSize, emojiSize).png().toBuffer();
+      segments.push({ data, width: emojiSize, height: emojiSize });
+    }
+  }
+  const width = segments.reduce((total, segment) => total + segment.width, 0);
+  const height = Math.max(anchor.info.height, ...segments.map((segment) => segment.height));
+  const overlays: OverlayOptions[] = [];
+  let left = 0;
+  for (const segment of segments) {
+    if (segment.data) overlays.push({ input: segment.data, left, top: Math.round((height - segment.height) / 2) });
+    left += segment.width;
+  }
+  return sharp({ create: { width: Math.max(1, width), height, channels: 4, background: "transparent" } })
+    .composite(overlays).png().toBuffer({ resolveWithObject: true });
+}
+
 function initialFontSize(length: number) {
   if (length <= 50) return 64;
   if (length <= 100) return 56;
@@ -68,7 +151,7 @@ async function makeLines(value: string, size: number): Promise<GraphicLine[]> {
     if (!text.trim()) return 0;
     const cached = widths.get(text);
     if (cached !== undefined) return cached;
-    const { info } = await renderText(text, size);
+    const { info } = await renderInline(text, size);
     widths.set(text, info.width);
     return info.width;
   };
@@ -171,7 +254,7 @@ export async function renderGraphicSlide(input: { layout: GraphicLayout; index: 
   }
   for (const [lineIndex, line] of slide.lines.entries()) {
     if (!line.display.trim()) continue;
-    const { data, info } = await renderText(line.display, layout.fontSize);
+    const { data, info } = await renderInline(line.display, layout.fontSize);
     const left = layout.centerShortText ? Math.round((GRAPHIC_WIDTH - info.width) / 2) : PANEL.left;
     const top = slide.textTop + lineIndex * layout.lineHeight;
     if (info.width > TEXT_WIDTH || left < PANEL.left || left + info.width > PANEL.right ||

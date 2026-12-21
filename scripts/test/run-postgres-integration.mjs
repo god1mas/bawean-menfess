@@ -134,6 +134,12 @@ async function provision(port) {
           "utf8",
         ),
       );
+      await owner.query(
+        readFileSync(
+          "prisma/migrations/20261221150000_add_donation_publication_audit/migration.sql",
+          "utf8",
+        ),
+      );
       await owner.query(`
         INSERT INTO app_private.category (slug, label, sort_order, updated_at)
         VALUES
@@ -206,6 +212,10 @@ async function main() {
       TRACKING_CODE_HMAC_KEY_V1: randomBytes(32).toString("base64url"),
       TRACKING_URL_HMAC_KEY_V1: randomBytes(32).toString("base64url"),
       RATE_LIMIT_IDENTIFIER_HMAC_KEY_V1: randomBytes(32).toString("base64url"),
+      DONOR_IDENTITY_SECRET: randomBytes(32).toString("base64url"),
+      DONOR_CONSENT_SECRET: randomBytes(32).toString("base64url"),
+      SAWERIA_STREAMING_KEY: randomBytes(32).toString("base64url"),
+      SAWERIA_WEBHOOK_ENABLED: "false",
       NODE_ENV: "test",
     });
 
@@ -244,7 +254,7 @@ async function main() {
       } finally { await setup.end(); }
       run(
         process.execPath,
-        ["node_modules/@playwright/test/cli.js", "test"],
+        ["node_modules/@playwright/test/cli.js", "test", "--workers=2", ...(process.argv.includes("--donation-only") ? ["tests/e2e/donation-leaderboard.spec.ts"] : [])],
         {
           inherit: true,
           env: {

@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "release/bawean-menfess-v1": false
+      "release/bawean-menfess-v1": false,
+      "feature/saweria-leaderboard-v1.2.0": false
     }
   },
   "crons": [

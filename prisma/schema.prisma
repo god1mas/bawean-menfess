@@ -42,6 +42,7 @@ model User {
   publicationRemovals PublicationRemoval[]
   generatedGraphics GeneratedGraphic[]
   graphicJobs GeneratedGraphicJob[]
+  donationPublicationAudits DonationPublicationAudit[]
 
   @@unique([email])
   @@map("auth_user")
@@ -364,6 +365,7 @@ model DonationConsent {
   expiresAt          DateTime @map("expires_at") @db.Timestamptz(6)
   consumedAt         DateTime? @map("consumed_at") @db.Timestamptz(6)
   donation           Donation?
+  publicationAudits DonationPublicationAudit[]
 
   @@index([identityHash, createdAt(sort: Desc)])
   @@index([expiresAt])
@@ -389,10 +391,30 @@ model Donation {
   updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   donor         Donor              @relation(fields: [donorId], references: [id], onDelete: Restrict)
   consent       DonationConsent?   @relation(fields: [consentId], references: [id], onDelete: Restrict)
+  publicationAudits DonationPublicationAudit[]
 
   @@index([donorId, visibility, donatedAt(sort: Desc)])
   @@index([visibility, isHidden, donatedAt(sort: Desc)])
   @@map("donation")
+  @@schema("app_private")
+}
+
+// Append-only evidence of manual verification against the official Saweria
+// dashboard. No raw code, email, message, or provider screenshot is stored.
+model DonationPublicationAudit {
+  id          String   @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  donationId  String   @map("donation_id") @db.Uuid
+  consentId   String?  @map("consent_id") @db.Uuid
+  actorUserId String   @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(16)
+  verifiedAt  DateTime @default(now()) @map("verified_at") @db.Timestamptz(6)
+  donation    Donation @relation(fields: [donationId], references: [id], onDelete: Restrict)
+  consent     DonationConsent? @relation(fields: [consentId], references: [id], onDelete: Restrict)
+  actor       User     @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@unique([donationId, action])
+  @@index([actorUserId, verifiedAt(sort: Desc)])
+  @@map("donation_publication_audit")
   @@schema("app_private")
 }
 

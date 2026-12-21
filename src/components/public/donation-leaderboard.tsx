@@ -13,7 +13,7 @@ export function DonationLeaderboard({ compact = false }: { compact?: boolean }) 
   const [error, setError] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/public/donations?period=${period}`, { signal: controller.signal }).then(async (response) => {
+    fetch(`/api/public/donations?period=${period}`, { signal: controller.signal, cache: "no-store" }).then(async (response) => {
       if (!response.ok) throw new Error();
       return response.json() as Promise<Board>;
     }).then((data) => { setBoard(data); setError(false); }).catch(() => { if (!controller.signal.aborted) setError(true); });

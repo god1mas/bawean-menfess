@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   }
   try {
     const result = await getDonationLeaderboard(prisma, period);
-    return Response.json(result, { headers: { "Cache-Control": "public, max-age=0, s-maxage=60", "X-Content-Type-Options": "nosniff" } });
+    return Response.json(result, { headers: { "Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff" } });
   } catch {
     return Response.json({ error: "Data donatur belum tersedia." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }

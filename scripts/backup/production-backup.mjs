@@ -24,6 +24,8 @@ const expectedHistory = [
   "20261027130000_add_admin_login_rate_limiting",
   "20261028130000_add_policy_retention",
   "20261112130000_add_menfess_photo",
+  "20261113130000_add_generated_graphics",
+  "20261123130000_add_song_request",
 ];
 
 function requirePreparation() {

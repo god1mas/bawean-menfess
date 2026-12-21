@@ -99,6 +99,7 @@ const nextConfig: NextConfig = {
     "/api/admin/graphics/bulk": ["./certificates/supabase-prod-ca-2021.crt"],
     "/api/internal/photo-cleanup": ["./certificates/supabase-prod-ca-2021.crt"],
     "/api/public/*": ["./certificates/supabase-prod-ca-2021.crt"],
+    "/api/webhooks/saweria": ["./certificates/supabase-prod-ca-2021.crt"],
   },
   turbopack: {
     rules: {

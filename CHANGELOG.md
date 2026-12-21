@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0] - 2026-12-21
+
+### Added
+- Public Teman Kopi Admin leaderboard with all-time and WIB monthly ranking.
+- Optional one-time Saweria publication-consent code and manual admin review with atomic audit.
+- Separate database rate limit for consent-code issuance; new webhook gifts remain pending.
+
 ## [1.1.2] - 2026-12-21
 
 ### Changed

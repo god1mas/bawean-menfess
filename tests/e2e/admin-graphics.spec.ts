@@ -46,12 +46,12 @@ test("authenticated administrator can preview a graphic and reach private PNG co
   ]);
   expect(pngDownload.suggestedFilename()).toMatch(/\.png$/);
   expect((await readFile(await pngDownload.path())).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
-  const [zipDownload] = await Promise.all([
+  const [allPngDownload] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Unduh semua ZIP" }).click(),
+    page.getByRole("button", { name: "Unduh semua PNG" }).click(),
   ]);
-  expect(zipDownload.suggestedFilename()).toMatch(/\.zip$/);
-  expect((await readFile(await zipDownload.path())).subarray(0, 4).toString("hex")).toBe("504b0304");
+  expect(allPngDownload.suggestedFilename()).toMatch(/\.png$/);
+  expect((await readFile(await allPngDownload.path())).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
   await page.getByRole("button", { name: "Tutup" }).click();
 
   await page.getByRole("button", { name: "Kelola PNG tersimpan" }).click();

@@ -41,7 +41,7 @@ try {
       Run 'npm.cmd' @('run','test:postgres')
     }
     '06.3' {
-      $files = @('src/lib/donations/historical-import.ts','src/app/api/admin/donations/import/route.ts','src/components/admin/donation-import-form.tsx','src/app/admin/donasi/page.tsx','prisma/schema.prisma','prisma/migrations/20261222140000_add_legacy_public_id/migration.sql','tests/unit/donation-historical-import.test.ts','tests/integration/donation-import.integration.test.ts','scripts/phase-06.ps1')
+      $files = @('src/lib/donations/historical-import.ts','src/lib/donations/admin-dashboard.ts','src/app/api/admin/donations/import/route.ts','src/components/admin/donation-import-form.tsx','src/app/admin/donasi/page.tsx','public/templates/donasi-historis.csv','prisma/schema.prisma','prisma/migrations/20261222140000_add_legacy_public_id/migration.sql','tests/unit/donation-historical-import.test.ts','tests/unit/donation-admin-dashboard.test.ts','tests/integration/donation-import.integration.test.ts','scripts/test/run-postgres-integration.mjs','scripts/phase-06.ps1')
       $message = 'feat(donations): add safe historical CSV import'
       Run 'npx.cmd' @('vitest','run','tests/unit/donation-historical-import.test.ts','--maxWorkers=2')
       Run 'npm.cmd' @('run','test:postgres')

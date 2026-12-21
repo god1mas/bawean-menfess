@@ -340,6 +340,7 @@ enum DonationSource {
 model Donor {
   id                 String   @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
   publicId           String   @unique @map("public_id") @db.VarChar(40)
+  legacyPublicId     String?  @unique @map("legacy_public_id") @db.VarChar(40)
   identityHash       Bytes?   @unique @map("identity_hash") @db.ByteA
   identityKeyVersion Int?     @map("identity_key_version") @db.SmallInt
   displayName        String   @map("display_name") @db.VarChar(120)

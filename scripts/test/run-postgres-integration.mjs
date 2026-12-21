@@ -146,6 +146,12 @@ async function provision(port) {
           "utf8",
         ),
       );
+      await owner.query(
+        readFileSync(
+          "prisma/migrations/20261222140000_add_legacy_public_id/migration.sql",
+          "utf8",
+        ),
+      );
       await owner.query(`
         INSERT INTO app_private.category (slug, label, sort_order, updated_at)
         VALUES

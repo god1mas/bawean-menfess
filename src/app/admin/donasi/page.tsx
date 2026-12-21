@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { getDonationAdminDashboard, parseDonationAdminFilters } from "@/lib/donations/admin-dashboard";
+import { DonationImportForm } from "@/components/admin/donation-import-form";
 
 export const metadata: Metadata = { title: "Verifikasi donasi — Bawean Menfess", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
@@ -51,5 +52,6 @@ async function AuthorizedReview({ searchParams }: { searchParams: Promise<Record
     </section>
     <nav aria-label="Halaman donasi" className="mt-5 flex items-center justify-between gap-3">{filters.page > 1 ? <a href={pageHref(filters.page - 1)} className="font-semibold underline">Sebelumnya</a> : <span />}<span>Halaman {filters.page} dari {dashboard.pageCount}</span>{filters.page < dashboard.pageCount ? <a href={pageHref(filters.page + 1)} className="font-semibold underline">Berikutnya</a> : <span />}</nav>
     <section className="mt-8"><h2 className="text-xl font-bold text-bm-brand">Verifikasi publikasi</h2><DonationReviewForm /></section>
+    <DonationImportForm />
   </main>;
 }

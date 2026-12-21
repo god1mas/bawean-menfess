@@ -12,7 +12,7 @@ describe("admin donation dashboard", () => {
     const findMany = vi.fn().mockResolvedValue([{
       saweriaId: "tx-1", amountRaw: 5000, displayName: "Rahasia", message: "Pesan privat",
       source: "LEGACY_IMPORT", visibility: "LEGACY_ANONYMOUS", isHidden: false,
-      donatedAt: new Date("2026-12-21T00:00:00Z"), donor: { publicId: "BM-1", identityHash: "never" },
+      donatedAt: new Date("2026-12-21T00:00:00Z"), donor: { publicId: "BM-1", legacyPublicId: "BL-1", identityHash: "never" },
       consent: null,
     }]);
     const database = { donation: {
@@ -23,12 +23,13 @@ describe("admin donation dashboard", () => {
     } };
     const result = await getDonationAdminDashboard(database as never, parseDonationAdminFilters(new URLSearchParams()));
     expect(result.rows[0]?.displayName).toBe("Hamba Allah");
+    expect(result.rows[0]?.publicId).toBe("BL-1");
     expect(JSON.stringify(result)).not.toContain("identityHash");
     expect(JSON.stringify(result)).not.toContain("never");
     expect(findMany.mock.calls[0]?.[0]?.select).toEqual({
       saweriaId: true, amountRaw: true, displayName: true, message: true,
       source: true, visibility: true, isHidden: true, donatedAt: true,
-      donor: { select: { publicId: true } },
+      donor: { select: { publicId: true, legacyPublicId: true } },
       consent: { select: { verifiedAt: true, consumedAt: true, expiresAt: true } },
     });
   });

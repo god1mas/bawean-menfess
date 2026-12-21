@@ -36,7 +36,8 @@ export async function getDonationAdminDashboard(
     ...(filters.visibility !== "all" ? { visibility: filters.visibility } : {}),
     ...(filters.search ? { OR: [
       { displayName: { contains: filters.search, mode: "insensitive" } },
-      { donor: { publicId: { contains: filters.search, mode: "insensitive" } } },
+      { source: "SAWERIA_WEBHOOK", donor: { publicId: { contains: filters.search, mode: "insensitive" } } },
+      { source: "LEGACY_IMPORT", donor: { legacyPublicId: { contains: filters.search, mode: "insensitive" } } },
     ] } : {}),
   };
   const [count, amount, donors, statusCounts, rows] = await Promise.all([
@@ -52,7 +53,7 @@ export async function getDonationAdminDashboard(
       select: {
         saweriaId: true, amountRaw: true, displayName: true, message: true,
         source: true, visibility: true, isHidden: true, donatedAt: true,
-        donor: { select: { publicId: true } },
+        donor: { select: { publicId: true, legacyPublicId: true } },
         consent: { select: { verifiedAt: true, consumedAt: true, expiresAt: true } },
       },
     }),
@@ -68,7 +69,7 @@ export async function getDonationAdminDashboard(
     pageCount: Math.max(1, Math.ceil(count / PAGE_SIZE)),
     rows: rows.map((row) => ({
       transactionId: row.saweriaId,
-      publicId: row.donor.publicId,
+      publicId: row.source === "LEGACY_IMPORT" ? (row.donor.legacyPublicId ?? "Belum tersedia") : row.donor.publicId,
       amountRaw: row.amountRaw,
       displayName: row.source === "LEGACY_IMPORT" ? "Hamba Allah" : row.displayName,
       message: row.message,

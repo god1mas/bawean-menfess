@@ -127,6 +127,13 @@ async function provision(port) {
           "utf8",
         ),
       );
+
+      await owner.query(
+        readFileSync(
+          "prisma/migrations/20261221123034_add_saweria_donations/migration.sql",
+          "utf8",
+        ),
+      );
       await owner.query(`
         INSERT INTO app_private.category (slug, label, sort_order, updated_at)
         VALUES

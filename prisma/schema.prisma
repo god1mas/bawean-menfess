@@ -318,3 +318,95 @@ model GraphicRenderBucket {
   @@map("graphic_render_bucket")
   @@schema("app_private")
 }
+
+enum DonationVisibility {
+  PENDING
+  PUBLIC
+  PRIVATE
+  LEGACY_ANONYMOUS
+
+  @@schema("app_private")
+}
+
+enum DonationSource {
+  SAWERIA_WEBHOOK
+  LEGACY_IMPORT
+
+  @@schema("app_private")
+}
+
+// Internal donor identity. Raw email must never be persisted.
+model Donor {
+  id                 String   @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  publicId           String   @unique @map("public_id") @db.VarChar(40)
+  identityHash       Bytes?   @unique @map("identity_hash") @db.ByteA
+  identityKeyVersion Int?     @map("identity_key_version") @db.SmallInt
+  displayName        String   @map("display_name") @db.VarChar(120)
+  isHidden           Boolean  @default(false) @map("is_hidden")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  donations          Donation[]
+
+  @@map("donor")
+  @@schema("app_private")
+}
+
+// Consent is transaction-scoped, expiring and single-use.
+// Email matching alone must not authorize publication.
+model DonationConsent {
+  id                 String   @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  identityHash       Bytes    @map("identity_hash") @db.ByteA
+  identityKeyVersion Int      @map("identity_key_version") @db.SmallInt
+  allowPublication   Boolean  @map("allow_publication")
+  proofDigest        Bytes?   @unique @map("proof_digest") @db.ByteA
+  verifiedAt         DateTime? @map("verified_at") @db.Timestamptz(6)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt          DateTime @map("expires_at") @db.Timestamptz(6)
+  consumedAt         DateTime? @map("consumed_at") @db.Timestamptz(6)
+  donation           Donation?
+
+  @@index([identityHash, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@map("donation_consent")
+  @@schema("app_private")
+}
+
+// Immutable transaction identity and amount.
+// Publication is controlled independently for each donation.
+model Donation {
+  id            String             @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  donorId       String             @map("donor_id") @db.Uuid
+  saweriaId     String             @unique @map("saweria_id") @db.VarChar(128)
+  consentId     String?            @unique @map("consent_id") @db.Uuid
+  amountRaw     Int                @map("amount_raw")
+  displayName   String             @map("display_name") @db.VarChar(120)
+  message       String?            @db.Text
+  visibility    DonationVisibility @default(PENDING)
+  source        DonationSource
+  isHidden      Boolean            @default(false) @map("is_hidden")
+  donatedAt     DateTime           @map("donated_at") @db.Timestamptz(6)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  donor         Donor              @relation(fields: [donorId], references: [id], onDelete: Restrict)
+  consent       DonationConsent?   @relation(fields: [consentId], references: [id], onDelete: Restrict)
+
+  @@index([donorId, visibility, donatedAt(sort: Desc)])
+  @@index([visibility, isHidden, donatedAt(sort: Desc)])
+  @@map("donation")
+  @@schema("app_private")
+}
+
+// Operational metadata only. Never store raw webhook payloads.
+model SaweriaWebhookEvent {
+  id          String    @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  saweriaId   String?   @map("saweria_id") @db.VarChar(128)
+  status      String    @db.VarChar(32)
+  errorCode   String?   @map("error_code") @db.VarChar(64)
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+
+  @@index([saweriaId])
+  @@index([status, receivedAt(sort: Desc)])
+  @@map("saweria_webhook_event")
+  @@schema("app_private")
+}

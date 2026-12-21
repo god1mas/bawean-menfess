@@ -47,7 +47,7 @@ try {
       Run 'npm.cmd' @('run','test:postgres')
     }
     '06.4' {
-      $files = @('prisma/migrations/20261222150000_add_donation_consent_retention/migration.sql','src/app/api/internal/photo-cleanup/route.ts','src/lib/donations/admin-dashboard.ts','scripts/test/run-postgres-integration.mjs','tests/unit/generated-graphic-cleanup-route.test.ts','docs/SAWERIA_LEADERBOARD.md','docs/ADMINISTRATOR_SETUP.md','docs/PRODUCTION_RELEASE_RUNBOOK.md','tests/integration/donation-retention.integration.test.ts','scripts/phase-06.ps1')
+      $files = @('tests/e2e/admin-donations.spec.ts','scripts/phase-06.ps1')
       $message = 'docs(donations): finalize retention and Phase 06 QA'
       Run 'npm.cmd' @('run','prisma:validate')
       Run 'npm.cmd' @('run','prisma:generate')

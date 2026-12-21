@@ -297,7 +297,7 @@ describe("Saweria donation database security", () => {
         where: { id: donation.id },
         data: { visibility: "PUBLIC" },
       }),
-    ).rejects.toThrow(/donation_public_consent_check/i);
+    ).rejects.toThrow(/verified transaction consent required for public donation/i);
   });
 
   it("DB15: rejects invalid consent timestamps", async () => {
@@ -389,6 +389,6 @@ describe("Saweria donation database security", () => {
           visibility: "PUBLIC",
         },
       }),
-    ).rejects.toMatchObject({ code: "P2003" });
+    ).rejects.toThrow(/verified transaction consent required for public donation/i);
   });
 });

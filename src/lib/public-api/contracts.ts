@@ -54,7 +54,7 @@ export type PublicCategory = {
   label: string;
 };
 
-export type RateLimitScope = "submission" | "tracking" | "admin-login";
+export type RateLimitScope = "submission" | "tracking" | "admin-login" | "donation-consent";
 
 export type RateLimitDecision = {
   allowed: boolean;

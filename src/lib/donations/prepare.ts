@@ -3,15 +3,21 @@ import type { SaweriaPayload } from "./payload";
 import { donorIdentityHash, redactDonorText } from "./identity";
 import { DONOR_IDENTITY_KEY_VERSION } from "./environment";
 
+const consentCodePattern = /BMCONSENT-[A-Za-z0-9_-]{43}/gu;
+
+export function hideConsentCodes(value: string) {
+  return value.replace(consentCodePattern, "[kode persetujuan disembunyikan]");
+}
+
 export function prepareSaweriaDonation(
   payload: SaweriaPayload,
   identityKey: Buffer,
   receivedAt = new Date(),
 ) {
   const identityHash = donorIdentityHash(payload.donator_email, identityKey);
-  const displayName = Array.from(redactDonorText(payload.donator_name, payload.donator_email).trim())
+  const displayName = Array.from(redactDonorText(hideConsentCodes(payload.donator_name), payload.donator_email).trim())
     .slice(0, 120).join("") || "Hamba Allah";
-  const message = Array.from(redactDonorText(payload.message, payload.donator_email))
+  const message = Array.from(redactDonorText(hideConsentCodes(payload.message), payload.donator_email))
     .slice(0, 4000).join("").trim() || null;
 
   return {

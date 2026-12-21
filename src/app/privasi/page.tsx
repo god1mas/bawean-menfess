@@ -18,7 +18,7 @@ export default function PrivacyPage() {
         <li>Alamat jaringan diproses untuk menghasilkan digest HMAC pembatasan permintaan dan tidak disimpan sebagai alamat asli pada tabel pembatasan publik.</li>
         <li>Tindakan administrator dan catatan penghapusan publikasi disimpan untuk akuntabilitas.</li>
         <li>Akun dan sesi administrator dapat mencakup alamat jaringan serta user-agent untuk keamanan akses.</li>
-        <li>Pilihan mendukung melalui Saweria tidak disimpan oleh Bawean Menfess dan tidak memengaruhi moderasi atau prioritas publikasi.</li>
+        <li>Dukungan Saweria bersifat sukarela dan tidak memengaruhi moderasi atau prioritas menfess. Jika memilih publikasi donasi, email diubah menjadi digest privat dan kode persetujuan disimpan sebagai digest sekali pakai yang kedaluwarsa dalam dua jam. Transaksi webhook tetap menunggu verifikasi manual admin. Nama dan nominal hanya tampil setelah persetujuan valid; pesan donatur dan identitas email tidak ditampilkan.</li>
       </ul></section>
       <section className="mt-8 text-sm leading-7 text-bm-muted"><h2 className="text-xl font-bold text-bm-brand">Retensi yang ditargetkan</h2><ul className="mt-3 list-disc space-y-2 pl-5">
         <li>PENDING: 90 hari setelah dikirim.</li><li>APPROVED yang belum terbit: 90 hari setelah disetujui.</li><li>REJECTED: 90 hari setelah ditolak.</li><li>PUBLISHED: 365 hari setelah publikasi.</li>

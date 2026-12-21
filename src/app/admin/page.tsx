@@ -46,6 +46,7 @@ async function AuthorizedAdminDashboard() {
           </div>
         </div>
         <nav aria-label="Navigasi admin" className="space-y-2 px-4 py-7">
+          <a href="/admin/donasi" className="block rounded-xl px-3 py-3 text-sm font-semibold text-white/75 hover:bg-white/10 focus-visible:outline-2">Verifikasi donasi</a>
           <p className="px-3 pb-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-bm-gold">
             Panel admin
           </p>
@@ -80,6 +81,7 @@ async function AuthorizedAdminDashboard() {
               Moderasi menfess
             </p>
             <div className="flex items-center gap-4">
+              <a href="/admin/donasi" className="rounded-lg px-2 py-2 text-xs font-bold text-bm-brand underline focus-visible:outline-2">Donasi</a>
               <p className="hidden text-sm text-bm-muted sm:block">
                 Masuk sebagai{" "}
                 <span className="font-bold text-bm-brand">{authorization.user.name}</span>

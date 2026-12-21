@@ -1301,11 +1301,11 @@ export function ModerationConfirmationDialog({
   acting,
   detail,
   error,
-  publicationReference,
+
   reason,
   onCancel,
   onConfirm,
-  onPublicationReferenceChange,
+
 }: {
   action?: ModerationAction;
   acting: boolean;
@@ -1374,22 +1374,7 @@ export function ModerationConfirmationDialog({
               Pastikan foto sudah diunduh dan posting Instagram sudah berhasil sebelum konfirmasi. Foto akan dihapus setelah status PUBLISHED tersimpan.
             </p>
           ) : null}
-          <label className="mt-5 block text-xs font-bold text-bm-brand">
-            Tautan posting Instagram{" "}
-            <span className="font-normal text-bm-muted">(opsional)</span>
-            <input
-              autoFocus
-              className="mt-2 h-11 w-full rounded-xl border border-bm-border px-3 text-sm font-normal text-bm-text outline-none focus:border-bm-brand focus:ring-2 focus:ring-bm-brand/15"
-              inputMode="url"
-              maxLength={500}
-              onChange={(event) =>
-                onPublicationReferenceChange(event.target.value)
-              }
-              placeholder="https://www.instagram.com/p/.../"
-              type="url"
-              value={publicationReference}
-            />
-          </label>
+
           </>
         ) : null}
         {error ? (
@@ -1402,7 +1387,7 @@ export function ModerationConfirmationDialog({
         ) : null}
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
-            autoFocus={action !== "PUBLISH"}
+            autoFocus
             className="rounded-xl border border-bm-border px-4 py-3 text-sm font-bold text-bm-brand disabled:opacity-50"
             disabled={acting}
             onClick={onCancel}

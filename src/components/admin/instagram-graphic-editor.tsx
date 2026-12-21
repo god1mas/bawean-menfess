@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createPngZip } from "@/lib/png-zip";
+
 
 type PhotoOptions = { show: boolean; scale: number; horizontal: number; vertical: number };
 type Slide = { blob: Blob; url: string };
@@ -128,7 +128,14 @@ export function InstagramGraphicEditor({
           bytes: new Uint8Array(await result.blob.arrayBuffer()),
         });
       }
-      if (all) saveBlob(createPngZip(output), `menfess-${id}.zip`);
+      if (all) {
+        for (const item of output) {
+          saveBlob(
+            new Blob([Uint8Array.from(item.bytes)], { type: "image/png" }),
+            `menfess-${id}-${item.name.replace("menfess-", "")}`,
+          );
+        }
+      }
       else saveBlob(new Blob([Uint8Array.from(output[0]!.bytes)], { type: "image/png" }), `menfess-${id}-slide-${index + 1}.png`);
     } catch (reason) {
       if (!active.signal.aborted) setError(reason instanceof Error ? reason.message : "Unduhan belum dapat dibuat.");
@@ -233,10 +240,10 @@ export function InstagramGraphicEditor({
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 <button type="button" disabled={loading || dirty || status !== "APPROVED"} onClick={() => void download(false)} className="rounded-lg border border-bm-border bg-white px-3 py-2 text-xs font-bold text-bm-brand disabled:opacity-40">Unduh PNG ini</button>
-                <button type="button" disabled={loading || dirty || status !== "APPROVED"} onClick={() => void download(true)} className="rounded-lg border border-bm-border bg-white px-3 py-2 text-xs font-bold text-bm-brand disabled:opacity-40">Unduh semua ZIP</button>
+                <button type="button" disabled={loading || dirty || status !== "APPROVED"} onClick={() => void download(true)} className="rounded-lg border border-bm-border bg-white px-3 py-2 text-xs font-bold text-bm-brand disabled:opacity-40">Unduh semua PNG</button>
               </div>
               <button type="button" disabled={!persistenceEnabled || loading || dirty || status !== "APPROVED"} onClick={() => void save()} className="w-full rounded-lg bg-bm-brand px-3 py-2 text-xs font-bold text-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bm-brand">Generate &amp; Save privat</button>
-              {!persistenceEnabled ? <p role="status" className="text-xs text-bm-muted">Penyimpanan privat belum diaktifkan; unduhan PNG dan ZIP tetap tersedia.</p> : null}
+              {!persistenceEnabled ? <p role="status" className="text-xs text-bm-muted">Penyimpanan privat belum diaktifkan; unduhan PNG tetap tersedia.</p> : null}
             </>
           ) : <p className="grid min-h-72 place-items-center rounded-xl border border-dashed border-bm-border bg-white p-6 text-center text-sm text-bm-muted">Buat grafis untuk melihat pratinjau setiap slide.</p>}
         </div>

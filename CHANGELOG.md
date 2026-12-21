@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.2] - 2026-12-21
+
+### Changed
+- Updated admin donation copy from fuel to coffee.
+- Replaced bulk ZIP download with individual PNG downloads.
+- Removed Instagram URL input from publication confirmation.
+
+
 ## 1.1.1 — Unreleased
 
 - Render supported emoji as bundled, colored Twemoji SVGs alongside Poppins

@@ -388,7 +388,7 @@ export function SubmitForm() {
             Traktir Admin? 👀
           </h2>
           <p id="support-description" className="mt-3 text-sm leading-6 text-bm-text">
-            Admin butuh bensin buat nampung drama se-Bawean 😭😂 Kalau mau traktir lewat Saweria, boleh banget! Tenang, nggak wajib kok.
+            Traktir admin kopi biar makin semangat nampung drama se-Bawean ☕😂 Kalau mau traktir lewat Saweria, boleh banget! Tenang, nggak wajib kok.
           </p>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <button

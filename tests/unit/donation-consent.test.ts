@@ -1,11 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
-import { consentCodePattern, consentDigest, issueDonationConsent, reviewDonationPublication } from "../../src/lib/donations/consent";
+import { consentCodePattern, consentDigest, issueDonationConsent, reviewDonationPublication, moderateDonationVisibility } from "../../src/lib/donations/consent";
 import { prepareSaweriaDonation } from "../../src/lib/donations/prepare";
 
 const identityKey = Buffer.alloc(32, 11);
 const consentKey = Buffer.alloc(32, 12);
 
 describe("one-time donation consent", () => {
+  it("audits hide and refuses unhide of a public donation without verified proof", async () => {
+    const tx = {
+      donation: { findUnique: vi.fn().mockResolvedValue({ id: "donation", source: "SAWERIA_WEBHOOK", visibility: "PUBLIC", isHidden: false, consentId: "consent", consent: null }), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      donationPublicationAudit: { create: vi.fn().mockResolvedValue({ id: "audit" }) },
+    };
+    const database = { $transaction: (fn: (value: typeof tx) => Promise<unknown>) => fn(tx) };
+    expect(await moderateDonationVisibility(database as never, { saweriaId: "tx", action: "HIDE", actorUserId: "admin" })).toBe("UPDATED");
+    expect(tx.donation.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { isHidden: true } }));
+    expect(tx.donationPublicationAudit.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ action: "HIDE", actorUserId: "admin" }) }));
+    tx.donation.findUnique.mockResolvedValueOnce({ id: "donation", source: "SAWERIA_WEBHOOK", visibility: "PUBLIC", isHidden: true, consentId: "consent", consent: null });
+    expect(await moderateDonationVisibility(database as never, { saweriaId: "tx", action: "UNHIDE", actorUserId: "admin" })).toBe("NOT_ELIGIBLE");
+  });
+
   it("issues a random expiring code while persisting only its digest and identity digest", async () => {
     const create = vi.fn().mockResolvedValue({ id: "consent-id" });
     const now = new Date("2026-12-21T00:00:00Z");

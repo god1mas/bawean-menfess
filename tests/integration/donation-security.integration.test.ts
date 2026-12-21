@@ -80,6 +80,25 @@ async function donationFixture() {
 }
 
 describe("Saweria donation database security", () => {
+  it("DB19: keeps repeat visibility actions append-only and enforces consent on unhide", async () => {
+    const { donor, donation } = await donationFixture();
+    const now = new Date();
+    const consent = await runtime.donationConsent.create({ data: {
+      identityHash: donor.identityHash!, identityKeyVersion: 1, allowPublication: true,
+      proofDigest: randomBytes(32), createdAt: now, verifiedAt: now, consumedAt: now,
+      expiresAt: new Date(now.getTime() + 60000),
+    } });
+    await runtime.donation.update({ where: { id: donation.id }, data: { consentId: consent.id, visibility: "PUBLIC" } });
+    await runtime.donation.update({ where: { id: donation.id }, data: { isHidden: true } });
+    await runtime.donation.update({ where: { id: donation.id }, data: { isHidden: false } });
+    await expect(runtime.$executeRaw`UPDATE app_private.donation_publication_audit SET action = 'HIDE'`).rejects.toThrow(/permission denied/i);
+    const [index] = await owner.$queryRaw<Array<{ count: bigint }>>`
+      SELECT COUNT(*)::bigint AS count FROM pg_indexes WHERE schemaname = 'app_private'
+      AND indexname = 'donation_publication_audit_donation_id_verified_at_idx'
+    `;
+    expect(index?.count).toBe(BigInt(1));
+  });
+
   it("DB01: creates all four donation tables", async () => {
     const rows = await owner.$queryRaw<Array<{ table_name: string }>>`
       SELECT table_name

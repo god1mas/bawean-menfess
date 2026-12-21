@@ -412,7 +412,7 @@ model DonationPublicationAudit {
   consent     DonationConsent? @relation(fields: [consentId], references: [id], onDelete: Restrict)
   actor       User     @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
 
-  @@unique([donationId, action])
+  @@index([donationId, verifiedAt(sort: Desc)])
   @@index([actorUserId, verifiedAt(sort: Desc)])
   @@map("donation_publication_audit")
   @@schema("app_private")

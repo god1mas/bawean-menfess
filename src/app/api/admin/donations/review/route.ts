@@ -2,17 +2,17 @@ import { connection } from "next/server";
 import { z } from "zod";
 import { getAdminAuthorization } from "@/lib/admin-auth";
 import { loadDonationSecrets } from "@/lib/donations/environment";
-import { reviewDonationPublication } from "@/lib/donations/consent";
+import { reviewDonationPublication, moderateDonationVisibility } from "@/lib/donations/consent";
 import { prisma } from "@/lib/prisma";
 import { readSmallJson, RequestTooLarge } from "@/lib/donations/read-small-json";
 import { hasSameOrigin } from "@/lib/donations/request-origin";
 
 const schema = z.object({
   saweriaId: z.uuid(),
-  action: z.enum(["PUBLIC", "PRIVATE"]),
+  action: z.enum(["PUBLIC", "PRIVATE", "REJECT", "HIDE", "UNHIDE"]),
   code: z.string().max(64).optional(),
   dashboardVerified: z.literal(true),
-});
+}).refine((value) => value.action === "PUBLIC" || !value.code, { message: "Consent code only applies to publication." });
 
 export async function POST(request: Request) {
   await connection();
@@ -31,10 +31,13 @@ export async function POST(request: Request) {
     return Response.json({ error: error instanceof RequestTooLarge ? "Permintaan terlalu besar." : "Verifikasi dashboard dan data transaksi diperlukan." }, { status: error instanceof RequestTooLarge ? 413 : 400, headers });
   }
   try {
-    const { consentKey } = loadDonationSecrets();
-    const outcome = await reviewDonationPublication(prisma, {
-      ...input, actorUserId: authorization.user.id,
-    }, consentKey);
+    const outcome = input.action === "PUBLIC" || input.action === "PRIVATE"
+      ? await reviewDonationPublication(prisma, {
+        ...input, action: input.action, actorUserId: authorization.user.id,
+      }, loadDonationSecrets().consentKey)
+      : await moderateDonationVisibility(prisma, {
+        saweriaId: input.saweriaId, action: input.action, actorUserId: authorization.user.id,
+      });
     if (outcome === "NOT_ELIGIBLE") {
       return Response.json({ error: "Transaksi atau persetujuan tidak memenuhi syarat." }, { status: 409, headers });
     }

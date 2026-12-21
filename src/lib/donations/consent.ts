@@ -84,3 +84,37 @@ export async function reviewDonationPublication(
     return input.action === "PUBLIC" ? "APPROVED" : "PRIVATE";
   }, { maxWait: 5000, timeout: 10000 });
 }
+
+export async function moderateDonationVisibility(
+  database: Pick<PrismaClient, "$transaction">,
+  input: { saweriaId: string; action: "REJECT" | "HIDE" | "UNHIDE"; actorUserId: string },
+  now = new Date(),
+): Promise<"UPDATED" | "NOT_ELIGIBLE"> {
+  return database.$transaction(async (tx) => {
+    const donation = await tx.donation.findUnique({
+      where: { saweriaId: input.saweriaId.toLowerCase() },
+      select: {
+        id: true, source: true, visibility: true, isHidden: true, consentId: true,
+        consent: { select: { allowPublication: true, proofDigest: true, verifiedAt: true, consumedAt: true, expiresAt: true } },
+      },
+    });
+    if (!donation) return "NOT_ELIGIBLE";
+    if (input.action === "REJECT" && (donation.source !== "SAWERIA_WEBHOOK" || donation.visibility !== "PENDING")) return "NOT_ELIGIBLE";
+    if (input.action === "HIDE" && (donation.isHidden || !["PUBLIC", "LEGACY_ANONYMOUS"].includes(donation.visibility))) return "NOT_ELIGIBLE";
+    if (input.action === "UNHIDE") {
+      if (!donation.isHidden || !["PUBLIC", "LEGACY_ANONYMOUS"].includes(donation.visibility)) return "NOT_ELIGIBLE";
+      if (donation.visibility === "PUBLIC" && (!donation.consentId || !donation.consent?.allowPublication || !donation.consent.proofDigest ||
+        !donation.consent.verifiedAt || !donation.consent.consumedAt || donation.consent.expiresAt <= donation.consent.consumedAt)) return "NOT_ELIGIBLE";
+    }
+    const updated = await tx.donation.updateMany({
+      where: { id: donation.id, visibility: donation.visibility, isHidden: donation.isHidden },
+      data: input.action === "REJECT" ? { visibility: "PRIVATE" } : { isHidden: input.action === "HIDE" },
+    });
+    if (updated.count !== 1) throw new Error("Donation changed during visibility review.");
+    await tx.donationPublicationAudit.create({
+      data: { donationId: donation.id, consentId: donation.consentId, actorUserId: input.actorUserId, action: input.action, verifiedAt: now },
+      select: { id: true },
+    });
+    return "UPDATED";
+  }, { maxWait: 5000, timeout: 10000 });
+}

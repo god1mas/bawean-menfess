@@ -35,7 +35,7 @@ try {
       Run 'npx.cmd' @('vitest','run','tests/unit/donation-admin-dashboard.test.ts','--maxWorkers=2')
     }
     '06.2' {
-      $files = @('src/lib/donations/consent.ts','src/app/api/admin/donations/review/route.ts','src/components/admin/donation-review-form.tsx','prisma/schema.prisma','prisma/migrations/20261222130000_add_donation_visibility_audit/migration.sql','tests/unit/donation-consent.test.ts','tests/integration/donation-security.integration.test.ts','scripts/phase-06.ps1')
+      $files = @('src/lib/donations/consent.ts','src/app/api/admin/donations/review/route.ts','src/components/admin/donation-review-form.tsx','prisma/schema.prisma','prisma/migrations/20261222130000_add_donation_visibility_audit/migration.sql','tests/unit/donation-consent.test.ts','tests/integration/donation-security.integration.test.ts','scripts/test/run-postgres-integration.mjs','scripts/phase-06.ps1')
       $message = 'feat(donations): audit visibility moderation and consent recovery'
       Run 'npx.cmd' @('vitest','run','tests/unit/donation-consent.test.ts','--maxWorkers=2')
       Run 'npm.cmd' @('run','test:postgres')

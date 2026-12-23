@@ -411,3 +411,186 @@ describe("Saweria donation database security", () => {
     ).rejects.toThrow(/verified transaction consent required for public donation/i);
   });
 });
+
+describe("Donation publication policy V2", () => {
+  async function publicV2Fixture() {
+    const donor = await donorFixture();
+
+    return runtime.donation.create({
+      data: {
+        ...donationData(donor.id),
+        publicationPolicyVersion: 2,
+        visibility: "PUBLIC",
+      },
+    });
+  }
+
+  it("DB20: permits automatic V2 publication without consent", async () => {
+    const donation = await publicV2Fixture();
+
+    expect(donation.visibility).toBe("PUBLIC");
+    expect(donation.publicationPolicyVersion).toBe(2);
+    expect(donation.consentId).toBeNull();
+
+    const stored = await owner.donation.findUniqueOrThrow({
+      where: { id: donation.id },
+    });
+
+    expect(stored.visibility).toBe("PUBLIC");
+    expect(stored.amountRaw).toBe(10000);
+  });
+
+  it("DB21: rejects V1 publication without consent", async () => {
+    const donor = await donorFixture();
+
+    await expect(
+      runtime.donation.create({
+        data: {
+          ...donationData(donor.id),
+          publicationPolicyVersion: 1,
+          visibility: "PUBLIC",
+        },
+      }),
+    ).rejects.toThrow(/verified transaction consent required/i);
+  });
+
+  it("DB22: prevents changing V1 policy to V2", async () => {
+    const { donation } = await donationFixture();
+
+    expect(donation.publicationPolicyVersion).toBe(1);
+
+    await expect(
+      owner.donation.update({
+        where: { id: donation.id },
+        data: { publicationPolicyVersion: 2, visibility: "PUBLIC" },
+      }),
+    ).rejects.toThrow(/publication policy is immutable/i);
+
+    await expect(
+      runtime.donation.update({
+        where: { id: donation.id },
+        data: { publicationPolicyVersion: 2, visibility: "PUBLIC" },
+      }),
+    ).rejects.toThrow(/permission denied|publication policy is immutable/i);
+
+    const stored = await owner.donation.findUniqueOrThrow({
+      where: { id: donation.id },
+    });
+
+    expect(stored.publicationPolicyVersion).toBe(1);
+    expect(stored.visibility).toBe("PENDING");
+  });
+
+  it("DB23: prevents changing V2 policy to V1", async () => {
+    const donation = await publicV2Fixture();
+
+    await expect(
+      owner.donation.update({
+        where: { id: donation.id },
+        data: { publicationPolicyVersion: 1 },
+      }),
+    ).rejects.toThrow(/publication policy is immutable/i);
+
+    await expect(
+      runtime.donation.update({
+        where: { id: donation.id },
+        data: { publicationPolicyVersion: 1 },
+      }),
+    ).rejects.toThrow(/permission denied|publication policy is immutable/i);
+  });
+
+  it("DB24: rejects V2 for historical donations", async () => {
+    const donor = await donorFixture();
+
+    await expect(
+      runtime.donation.create({
+        data: {
+          ...donationData(donor.id),
+          source: "LEGACY_IMPORT",
+          displayName: "Hamba Allah",
+          visibility: "LEGACY_ANONYMOUS",
+          publicationPolicyVersion: 2,
+        },
+      }),
+    ).rejects.toThrow(/donation_publication_policy_check/i);
+  });
+
+  it("DB25: rejects unsupported publication policy versions", async () => {
+    const donor = await donorFixture();
+
+    for (const version of [-1, 0, 3, 99]) {
+      await expect(
+        runtime.donation.create({
+          data: {
+            ...donationData(donor.id),
+            publicationPolicyVersion: version,
+            visibility: "PRIVATE",
+          },
+        }),
+      ).rejects.toThrow(/donation_publication_policy_check/i);
+    }
+  });
+
+  it("DB26: permits hiding V2 donations", async () => {
+    const donation = await publicV2Fixture();
+
+    const hidden = await runtime.donation.update({
+      where: { id: donation.id },
+      data: { isHidden: true },
+    });
+
+    expect(hidden.isHidden).toBe(true);
+    expect(hidden.visibility).toBe("PUBLIC");
+    expect(hidden.publicationPolicyVersion).toBe(2);
+    expect(hidden.amountRaw).toBe(donation.amountRaw);
+  });
+
+  it("DB27: permits unhiding V2 donations without consent", async () => {
+    const donation = await publicV2Fixture();
+
+    await runtime.donation.update({
+      where: { id: donation.id },
+      data: { isHidden: true },
+    });
+
+    const restored = await runtime.donation.update({
+      where: { id: donation.id },
+      data: { isHidden: false },
+    });
+
+    expect(restored.isHidden).toBe(false);
+    expect(restored.visibility).toBe("PUBLIC");
+    expect(restored.consentId).toBeNull();
+    expect(restored.publicationPolicyVersion).toBe(2);
+  });
+
+  it("DB28: permits private V2 donations", async () => {
+    const donor = await donorFixture();
+
+    const donation = await runtime.donation.create({
+      data: {
+        ...donationData(donor.id),
+        publicationPolicyVersion: 2,
+        visibility: "PRIVATE",
+      },
+    });
+
+    expect(donation.visibility).toBe("PRIVATE");
+    expect(donation.consentId).toBeNull();
+    expect(donation.publicationPolicyVersion).toBe(2);
+  });
+
+  it("DB29: rejects pending V2 donations", async () => {
+    const donor = await donorFixture();
+
+    await expect(
+      runtime.donation.create({
+        data: {
+          ...donationData(donor.id),
+          publicationPolicyVersion: 2,
+          visibility: "PENDING",
+        },
+      }),
+    ).rejects.toThrow(/donation_publication_policy_check/i);
+  });
+});

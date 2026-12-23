@@ -385,6 +385,7 @@ model Donation {
   displayName   String             @map("display_name") @db.VarChar(120)
   message       String?            @db.Text
   visibility    DonationVisibility @default(PENDING)
+  publicationPolicyVersion Int @default(1) @map("publication_policy_version") @db.SmallInt
   source        DonationSource
   isHidden      Boolean            @default(false) @map("is_hidden")
   donatedAt     DateTime           @map("donated_at") @db.Timestamptz(6)

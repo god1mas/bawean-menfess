@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:net";
 import pg from "pg";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -91,73 +91,29 @@ async function provision(port) {
         TO anon, authenticated, service_role, bawean_app;
     `);
     if (name === databaseName || name === playwrightDatabaseName) {
-      await owner.query(
-        readFileSync(
-          "prisma/migrations/20261022130000_add_postgres_rate_limiting/migration.sql",
-          "utf8",
-        ),
-      );
-      await owner.query(
-        readFileSync(
-          "prisma/migrations/20261027130000_add_admin_login_rate_limiting/migration.sql",
-          "utf8",
-        ),
-      );
-      await owner.query(
-        readFileSync(
-          "prisma/migrations/20261028130000_add_policy_retention/migration.sql",
-          "utf8",
-        ),
-      );
-      await owner.query(
-        readFileSync(
-          "prisma/migrations/20261112130000_add_menfess_photo/migration.sql",
-          "utf8",
-        ),
-      );
-      await owner.query(
-        readFileSync(
-          "prisma/migrations/20261113130000_add_generated_graphics/migration.sql",
-          "utf8",
-        ),
-      );
-      await owner.query(
-        readFileSync(
-          "prisma/migrations/20261123130000_add_song_request/migration.sql",
-          "utf8",
-        ),
-      );
+      const migrations = readdirSync("prisma/migrations", {
+        withFileTypes: true,
+      })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort();
 
-      await owner.query(
-        readFileSync(
-          "prisma/migrations/20261221123034_add_saweria_donations/migration.sql",
-          "utf8",
-        ),
-      );
-      await owner.query(
-        readFileSync(
-          "prisma/migrations/20261221150000_add_donation_publication_audit/migration.sql",
-          "utf8",
-        ),
-      );
-      await owner.query(
-        readFileSync(
-          "prisma/migrations/20261222130000_add_donation_visibility_audit/migration.sql",
-          "utf8",
-        ),
-      );
-      await owner.query(
-        readFileSync(
-          "prisma/migrations/20261222140000_add_legacy_public_id/migration.sql",
-          "utf8",
-        ),
-      );
-      await owner.query(
-        readFileSync(
-          "prisma/migrations/20261222150000_add_donation_consent_retention/migration.sql",
-          "utf8",
-        ),
-      );
+      const initial = "20261021130000_initial_schema";
+
+      if (migrations[0] !== initial) {
+        throw new Error("Unexpected initial migration.");
+      }
+
+      for (const migration of migrations.slice(1)) {
+        await owner.query(
+          readFileSync(
+            `prisma/migrations/${migration}/migration.sql`,
+            "utf8",
+          ),
+        );
+        console.log(`PASS: ${name} applied ${migration}`);
+      }
+
       await owner.query(`
         INSERT INTO app_private.category (slug, label, sort_order, updated_at)
         VALUES

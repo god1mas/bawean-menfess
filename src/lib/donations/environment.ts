@@ -4,6 +4,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 export type DonationEnvironment = Partial<NodeJS.ProcessEnv> & {
   SAWERIA_WEBHOOK_ENABLED?: string;
+  DONATION_PUBLICATION_V2_ENABLED?: string;
+  DONATION_AUTOPUBLISH_V2_ENABLED?: string;
+  DONATION_PUBLIC_NOTICE_CONFIRMED?: string;
   SAWERIA_STREAMING_KEY?: string;
   DONOR_IDENTITY_SECRET?: string;
   DONOR_CONSENT_SECRET?: string;
@@ -16,6 +19,17 @@ export type DonationEnvironment = Partial<NodeJS.ProcessEnv> & {
 };
 
 export const DONOR_IDENTITY_KEY_VERSION = 1;
+
+export type DonationPublicationMode = "V1_PENDING" | "V2_PRIVATE" | "V2_PUBLIC";
+
+// Webhook signatures do not prove a donor saw any publication notice.
+// Public rollout requires an independently reviewed operator activation gate.
+export function donationPublicationMode(environment: DonationEnvironment = process.env): DonationPublicationMode {
+  if (environment.DONATION_PUBLICATION_V2_ENABLED !== "true") return "V1_PENDING";
+  if (environment.DONATION_AUTOPUBLISH_V2_ENABLED !== "true" ||
+      environment.DONATION_PUBLIC_NOTICE_CONFIRMED !== "true") return "V2_PRIVATE";
+  return "V2_PUBLIC";
+}
 
 export function saweriaWebhookEnabled(
   environment: DonationEnvironment = process.env,

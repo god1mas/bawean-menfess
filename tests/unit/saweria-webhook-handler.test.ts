@@ -67,4 +67,16 @@ describe("Saweria webhook handler", () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ ok: false });
   });
+  it("keeps V2 private without the complete public activation gate", async () => {
+    const persist = fakePersist();
+    const flags = { ...environment, DONATION_PUBLICATION_V2_ENABLED: "true" };
+    expect((await createSaweriaWebhookHandler(persist, flags)(request())).status).toBe(200);
+    expect(persist.mock.calls[0]?.[0]).toMatchObject({ visibility: "PRIVATE", publicationPolicyVersion: 2 });
+  });
+  it("prepares public V2 only with all explicit activation flags", async () => {
+    const persist = fakePersist();
+    const flags = { ...environment, DONATION_PUBLICATION_V2_ENABLED: "true", DONATION_AUTOPUBLISH_V2_ENABLED: "true", DONATION_PUBLIC_NOTICE_CONFIRMED: "true" };
+    expect((await createSaweriaWebhookHandler(persist, flags)(request())).status).toBe(200);
+    expect(persist.mock.calls[0]?.[0]).toMatchObject({ visibility: "PUBLIC", publicationPolicyVersion: 2 });
+  });
 });

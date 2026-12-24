@@ -64,7 +64,8 @@ export async function persistSaweriaDonation(
             donorId: donor.id, saweriaId: input.saweriaId,
             amountRaw: input.amountRaw, displayName: input.displayName,
             message: input.message, donatedAt: input.donatedAt,
-            visibility: "PENDING", source: "SAWERIA_WEBHOOK",
+            visibility: input.visibility, publicationPolicyVersion: input.publicationPolicyVersion,
+            source: "SAWERIA_WEBHOOK",
           },
           select: { id: true },
         });

@@ -43,6 +43,27 @@ async function availableLocalPort() {
   return address.port;
 }
 
+async function waitForPublishedPostgres(port) {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const probe = new Client({
+      host: "127.0.0.1", port, user: "postgres", database: "postgres",
+      connectionTimeoutMillis: 1000,
+    });
+    try {
+      await probe.connect();
+      await probe.query("SELECT 1");
+      return;
+    } catch (error) {
+      if (error?.code !== "57P03" && error?.code !== "ECONNREFUSED" &&
+          error?.code !== "ECONNRESET" && error?.code !== "ETIMEDOUT") throw error;
+      if (attempt === 29) throw new Error("Disposable PostgreSQL port did not become ready.");
+      wait(500);
+    } finally {
+      await probe.end().catch(() => undefined);
+    }
+  }
+}
+
 async function provision(port) {
   const admin = new Client({
     host: "127.0.0.1",
@@ -161,6 +182,7 @@ async function main() {
     const port = Number.parseInt(mapping.split(":").at(-1), 10);
     if (!Number.isInteger(port)) throw new Error("Docker did not return a port.");
 
+    await waitForPublishedPostgres(port);
     await provision(port);
 
     const ownerUrl = `postgresql://postgres@127.0.0.1:${port}/${databaseName}`;

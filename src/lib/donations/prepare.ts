@@ -1,7 +1,7 @@
 import "server-only";
 import type { SaweriaPayload } from "./payload";
 import { donorIdentityHash, redactDonorText } from "./identity";
-import { DONOR_IDENTITY_KEY_VERSION } from "./environment";
+import { DONOR_IDENTITY_KEY_VERSION, type DonationPublicationMode } from "./environment";
 
 const consentCodePattern = /BMCONSENT-[A-Za-z0-9_-]{43}/gu;
 
@@ -13,6 +13,7 @@ export function prepareSaweriaDonation(
   payload: SaweriaPayload,
   identityKey: Buffer,
   receivedAt = new Date(),
+  publicationMode: DonationPublicationMode = "V1_PENDING",
 ) {
   const identityHash = donorIdentityHash(payload.donator_email, identityKey);
   const displayName = Array.from(redactDonorText(hideConsentCodes(payload.donator_name), payload.donator_email).trim())
@@ -29,7 +30,9 @@ export function prepareSaweriaDonation(
     message,
     // created_at is not part of the provider's HMAC; use server receipt time.
     donatedAt: receivedAt,
-    visibility: "PENDING" as const,
+    visibility: publicationMode === "V2_PUBLIC" ? "PUBLIC" as const :
+      publicationMode === "V2_PRIVATE" ? "PRIVATE" as const : "PENDING" as const,
+    publicationPolicyVersion: publicationMode === "V1_PENDING" ? 1 : 2,
     source: "SAWERIA_WEBHOOK" as const,
   };
 }

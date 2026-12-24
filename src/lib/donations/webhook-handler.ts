@@ -1,5 +1,5 @@
 import "server-only";
-import { loadDonationSecrets, saweriaWebhookEnabled, type DonationEnvironment } from "./environment";
+import { donationPublicationMode, loadDonationSecrets, saweriaWebhookEnabled, type DonationEnvironment } from "./environment";
 import { saweriaPayloadSchema } from "./payload";
 import { verifySaweriaSignature } from "./signature";
 import { prepareSaweriaDonation, type PreparedSaweriaDonation } from "./prepare";
@@ -69,7 +69,7 @@ export function createSaweriaWebhookHandler(
       const parsed = saweriaPayloadSchema.safeParse(raw);
       if (!parsed.success) return reply(400, false);
       if (!verifySaweriaSignature(parsed.data, signature, secrets.streamingKey)) return reply(401, false);
-      const prepared = prepareSaweriaDonation(parsed.data, secrets.identityKey);
+      const prepared = prepareSaweriaDonation(parsed.data, secrets.identityKey, new Date(), donationPublicationMode(environment));
       const result = await persist(prepared);
       return result === "CONFLICT" ? reply(409, false) : reply(200, true);
     } catch {

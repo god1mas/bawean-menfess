@@ -22,7 +22,7 @@ export function DonationLeaderboard({ compact = false }: { compact?: boolean }) 
   return <section aria-labelledby="donation-board-title" className="rounded-[24px] bg-white p-6 md:p-10">
     <p className="text-xs font-bold text-bm-gold">DUKUNGAN KOMUNITAS</p>
     <h2 id="donation-board-title" className="mt-2 text-2xl font-extrabold text-bm-brand">Teman Kopi Admin</h2>
-    <p className="mt-2 text-sm text-bm-muted">Hanya donasi dengan persetujuan terverifikasi yang ditampilkan. Dukungan tidak memengaruhi moderasi menfess.</p>
+    <p className="mt-2 text-sm text-bm-muted">Hanya donasi yang memenuhi kebijakan publikasi yang ditampilkan; transaksi lama tetap mengikuti persetujuan terverifikasi. Dukungan tidak memengaruhi moderasi menfess.</p>
     <div className="mt-5 flex gap-2" role="group" aria-label="Periode leaderboard">
       <button type="button" aria-pressed={period === "all"} onClick={() => setPeriod("all")} className="rounded-lg border px-4 py-2 aria-pressed:bg-bm-brand aria-pressed:text-white">Sepanjang waktu</button>
       <button type="button" aria-pressed={period === "month"} onClick={() => setPeriod("month")} className="rounded-lg border px-4 py-2 aria-pressed:bg-bm-brand aria-pressed:text-white">Bulan ini (WIB)</button>

@@ -3,6 +3,7 @@ import {
   DONOR_IDENTITY_KEY_VERSION,
   loadDonationSecrets,
   saweriaWebhookEnabled,
+  donationPublicationMode,
 } from "../../src/lib/donations/environment";
 
 const environment = {
@@ -148,5 +149,19 @@ describe("donation environment security", () => {
 
   it("does not require secrets merely to check a disabled feature", () => {
     expect(() => saweriaWebhookEnabled({})).not.toThrow();
+  });
+});
+
+describe("V2 publication gates", () => {
+  it("defaults to legacy pending, even when public flags alone are present", () => {
+    expect(donationPublicationMode({})).toBe("V1_PENDING");
+    expect(donationPublicationMode({ DONATION_AUTOPUBLISH_V2_ENABLED: "true", DONATION_PUBLIC_NOTICE_CONFIRMED: "true" })).toBe("V1_PENDING");
+  });
+  it("keeps V2 private until both independent public gates are explicit", () => {
+    const enabled = { DONATION_PUBLICATION_V2_ENABLED: "true" };
+    expect(donationPublicationMode(enabled)).toBe("V2_PRIVATE");
+    expect(donationPublicationMode({ ...enabled, DONATION_AUTOPUBLISH_V2_ENABLED: "true" })).toBe("V2_PRIVATE");
+    expect(donationPublicationMode({ ...enabled, DONATION_PUBLIC_NOTICE_CONFIRMED: "true" })).toBe("V2_PRIVATE");
+    expect(donationPublicationMode({ ...enabled, DONATION_AUTOPUBLISH_V2_ENABLED: "true", DONATION_PUBLIC_NOTICE_CONFIRMED: "true" })).toBe("V2_PUBLIC");
   });
 });

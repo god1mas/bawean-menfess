@@ -60,3 +60,20 @@ describe("Saweria ingestion on disposable PostgreSQL", () => {
     expect(first.donorId).not.toBe(second.donorId);
   });
 });
+
+describe("versioned Saweria publication on disposable PostgreSQL", () => {
+  it("persists private V2 once and never promotes a duplicate after rollout changes", async () => {
+    const input = { ...donation(), visibility: "PRIVATE" as const, publicationPolicyVersion: 2 };
+    expect(await persistSaweriaDonation(db, input)).toBe("CREATED");
+    expect(await persistSaweriaDonation(db, { ...input, visibility: "PUBLIC" })).toBe("DUPLICATE");
+    const row = await db.donation.findUniqueOrThrow({ where: { saweriaId: input.saweriaId } });
+    expect(row).toMatchObject({ visibility: "PRIVATE", publicationPolicyVersion: 2, consentId: null });
+    expect(await db.saweriaWebhookEvent.count({ where: { saweriaId: input.saweriaId } })).toBe(1);
+  });
+  it("persists eligible public V2 without legacy consent", async () => {
+    const input = { ...donation(), visibility: "PUBLIC" as const, publicationPolicyVersion: 2 };
+    expect(await persistSaweriaDonation(db, input)).toBe("CREATED");
+    const row = await db.donation.findUniqueOrThrow({ where: { saweriaId: input.saweriaId } });
+    expect(row).toMatchObject({ visibility: "PUBLIC", publicationPolicyVersion: 2, consentId: null });
+  });
+});

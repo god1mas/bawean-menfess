@@ -26,7 +26,7 @@ async function AuthorizedReview({ searchParams }: { searchParams: Promise<Record
   return <main className="mx-auto min-h-svh max-w-6xl bg-bm-admin-shell px-5 py-10">
     <a href="/admin" className="font-bold text-bm-brand underline">Kembali ke moderasi</a>
     <h1 className="mt-5 text-2xl font-extrabold text-bm-brand">Donatur</h1>
-    <p className="mt-3 text-bm-muted">Data berikut hanya untuk admin. Cocokkan transaksi dan kode persetujuan di dashboard resmi Saweria sebelum publikasi.</p>
+    <p className="mt-3 text-bm-muted">Data berikut hanya untuk admin. Publikasi manual V1 tetap memerlukan pencocokan transaksi dan kode persetujuan di dashboard resmi Saweria. V2 mengikuti gate publikasi yang terpisah.</p>
     <section aria-label="Statistik donasi" className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {[["Nominal bruto", rupiah(dashboard.stats.amountRaw)], ["Donatur", dashboard.stats.donorCount], ["Transaksi", dashboard.stats.transactionCount], ["Dipublikasi", dashboard.stats.statuses.PUBLIC ?? 0]].map(([label, value]) => <div key={label} className="rounded-xl bg-white p-5"><p className="text-sm text-bm-muted">{label}</p><p className="mt-1 text-xl font-bold text-bm-brand">{value}</p></div>)}
     </section>
@@ -45,7 +45,7 @@ async function AuthorizedReview({ searchParams }: { searchParams: Promise<Record
           <div><dt className="font-semibold">ID transaksi</dt><dd className="break-all">{row.transactionId}</dd></div>
           <div><dt className="font-semibold">ID publik</dt><dd className="break-all">{row.publicId}</dd></div>
           <div><dt className="font-semibold">Tanggal</dt><dd>{new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" }).format(new Date(row.donatedAt))} WIB</dd></div>
-          <div><dt className="font-semibold">Sumber / consent</dt><dd>{row.source} / {row.consentStatus}</dd></div>
+          <div><dt className="font-semibold">Sumber / kebijakan / consent</dt><dd>{row.source} / V{row.publicationPolicyVersion} / {row.consentStatus}</dd></div>
         </dl>
         {row.message ? <div className="mt-3 rounded-lg bg-bm-admin-shell p-3 text-sm"><p className="font-semibold">Pesan privat</p><p className="whitespace-pre-wrap break-words">{row.message}</p></div> : null}
       </article>)}

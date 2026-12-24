@@ -94,7 +94,7 @@ export async function moderateDonationVisibility(
     const donation = await tx.donation.findUnique({
       where: { saweriaId: input.saweriaId.toLowerCase() },
       select: {
-        id: true, source: true, visibility: true, isHidden: true, consentId: true,
+        id: true, source: true, visibility: true, isHidden: true, consentId: true, publicationPolicyVersion: true,
         consent: { select: { allowPublication: true, proofDigest: true, verifiedAt: true, consumedAt: true, expiresAt: true } },
       },
     });
@@ -103,7 +103,7 @@ export async function moderateDonationVisibility(
     if (input.action === "HIDE" && (donation.isHidden || !["PUBLIC", "LEGACY_ANONYMOUS"].includes(donation.visibility))) return "NOT_ELIGIBLE";
     if (input.action === "UNHIDE") {
       if (!donation.isHidden || !["PUBLIC", "LEGACY_ANONYMOUS"].includes(donation.visibility)) return "NOT_ELIGIBLE";
-      if (donation.visibility === "PUBLIC" && (!donation.consentId || !donation.consent?.allowPublication || !donation.consent.proofDigest ||
+      if (donation.visibility === "PUBLIC" && donation.publicationPolicyVersion !== 2 && (!donation.consentId || !donation.consent?.allowPublication || !donation.consent.proofDigest ||
         !donation.consent.verifiedAt || !donation.consent.consumedAt || donation.consent.expiresAt <= donation.consent.consumedAt)) return "NOT_ELIGIBLE";
     }
     const updated = await tx.donation.updateMany({

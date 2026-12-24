@@ -52,7 +52,7 @@ export async function getDonationAdminDashboard(
       take: PAGE_SIZE,
       select: {
         saweriaId: true, amountRaw: true, displayName: true, message: true,
-        source: true, visibility: true, isHidden: true, donatedAt: true,
+        source: true, visibility: true, isHidden: true, donatedAt: true, publicationPolicyVersion: true,
         donor: { select: { publicId: true, legacyPublicId: true } },
         consent: { select: { verifiedAt: true, consumedAt: true, expiresAt: true } },
       },
@@ -74,6 +74,7 @@ export async function getDonationAdminDashboard(
       displayName: row.source === "LEGACY_IMPORT" ? "Hamba Allah" : row.displayName,
       message: row.message,
       source: row.source,
+      publicationPolicyVersion: row.publicationPolicyVersion,
       visibility: row.visibility,
       isHidden: row.isHidden,
       donatedAt: row.donatedAt.toISOString(),

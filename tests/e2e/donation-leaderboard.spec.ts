@@ -1,5 +1,39 @@
 import { expect, test } from "@playwright/test";
 
+test("homepage places one donor board immediately after hero with spaced responsive actions", async ({ page }) => {
+  await page.route("**/api/public/donations?period=*", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ period: "all", month: null, top3: [], top10: [], stats: { total: 0, donationCount: 0, donorCount: 0 }, recent: [] }),
+  }));
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const board = page.getByRole("heading", { name: "Teman Kopi Admin" });
+    await expect(board).toBeVisible();
+    await expect(page.getByRole("link", { name: "Lihat semua donatur" })).toBeVisible();
+    expect(await page.evaluate(() => {
+      const hero = document.querySelector("main > section");
+      const boardSection = document.querySelector('[aria-labelledby="donation-board-title"]');
+      return hero?.nextElementSibling === boardSection?.parentElement;
+    })).toBe(true);
+    const more = await page.getByRole("link", { name: "Lihat semua donatur" }).boundingBox();
+    const support = await page.getByRole("link", { name: "Dukung via Saweria" }).boundingBox();
+    expect(more).not.toBeNull();
+    expect(support).not.toBeNull();
+    if (more && support) {
+      expect(Math.abs(more.height - support.height)).toBeLessThan(1);
+      if (width < 640) {
+        expect(support.y - (more.y + more.height)).toBe(12);
+        expect(Math.abs(more.width - support.width)).toBeLessThan(1);
+      } else {
+        expect(support.x - (more.x + more.width)).toBe(16);
+      }
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+});
+
 test("public navigation and podium remain responsive across viewports and donor counts", async ({ page }) => {
   let count = 3;
   await page.route("**/api/public/donations?period=*", async (route) => {

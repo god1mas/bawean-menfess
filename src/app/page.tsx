@@ -42,6 +42,8 @@ export default function Home() {
           </div>
         </section>
 
+        <div className="mt-8"><DonationLeaderboard compact /></div>
+
         <section className="px-2 pb-4 pt-14 md:px-[50px] md:pt-[72px]">
           <p className="text-xs font-bold text-bm-gold">APA ITU BAWEAN MENFESS?</p>
           <h2 className="mt-3 max-w-3xl text-[29px] font-extrabold leading-tight text-bm-brand md:text-[41px]">Ruang kecil untuk cerita yang berarti.</h2>
@@ -76,7 +78,6 @@ export default function Home() {
           <div><h2 className="text-2xl font-bold md:text-[31px]">Ada cerita yang masih kamu simpan?</h2><p className="mt-3 text-sm text-[#dfebe4] md:text-base">Mungkin sekarang waktunya berbagi.</p></div>
           <Link href={"/kirim" as Route} className="mt-7 inline-block rounded-[14px] bg-bm-accent px-6 py-4 text-sm font-bold text-bm-brand md:mt-0">Mulai Bercerita ↗</Link>
         </section>
-        <div className="mt-8"><DonationLeaderboard compact /></div>
       </main>
       <PublicFooter />
     </>

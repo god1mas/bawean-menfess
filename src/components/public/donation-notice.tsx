@@ -15,8 +15,8 @@ export function DonationNotice({ mode }: { mode: DonationPublicationMode }) {
       {mode === "V2_PRIVATE" ?
         <p className="mt-4 rounded-lg bg-bm-mint p-3 text-sm leading-6">Publikasi otomatis belum aktif. Transaksi baru disimpan privat dan tidak tampil di leaderboard.</p> : null}
       <div className="mt-6 flex flex-wrap gap-3">
-        <a href={siteConfig.supportUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-bm-brand px-5 py-3 font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2">Lanjut Donasi</a>
-        <a href="/donatur" className="rounded-lg border border-bm-brand px-5 py-3 font-bold text-bm-brand focus-visible:outline-2 focus-visible:outline-offset-2">Kembali</a>
+        <a href={siteConfig.supportUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-bm-brand px-5 py-3 font-bold text-white transition-all duration-200 hover:bg-bm-deep hover:shadow-md active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bm-brand">Lanjut Donasi</a>
+        <a href="/donatur" className="rounded-lg border border-bm-brand px-5 py-3 font-bold text-bm-brand transition-all duration-200 hover:bg-bm-mint active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bm-brand">Kembali</a>
       </div>
     </section>
   </main>;

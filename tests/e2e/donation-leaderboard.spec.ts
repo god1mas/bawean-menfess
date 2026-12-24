@@ -1,5 +1,43 @@
 import { expect, test } from "@playwright/test";
 
+test("public navigation and podium remain responsive across viewports and donor counts", async ({ page }) => {
+  let count = 3;
+  await page.route("**/api/public/donations?period=*", async (route) => {
+    const period = new URL(route.request().url()).searchParams.get("period");
+    const donors = [
+      { rank: 1, name: "Donatur Utama", total: 1000000000 },
+      { rank: 2, name: "Hamba Allah", total: 1000000000 },
+      { rank: 3, name: "Teman Bawean", total: 100 },
+    ].slice(0, count);
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ period, month: null, top3: donors, top10: donors, stats: { total: donors.reduce((sum, donor) => sum + donor.total, 0), donationCount: donors.length, donorCount: donors.length }, recent: [] }) });
+  });
+  for (const width of [320, 375, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/donatur");
+    if (width < 1024) await page.locator("summary").click();
+    await expect(page.locator('a[href="/donatur"]:visible').filter({ hasText: "Teman Ngopi" }).first()).toBeVisible();
+    await expect(page.locator('a[aria-current="page"][href="/donatur"]:visible')).toHaveCount(1);
+    await expect(page.getByRole("img", { name: /Peringkat 1/u })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  const bars = page.getByRole("img", { name: /Peringkat [123]/u });
+  await expect(bars).toHaveCount(3);
+  await expect(bars.nth(0)).toHaveAttribute("aria-label", /Peringkat 2/u);
+  await expect(bars.nth(1)).toHaveAttribute("aria-label", /Peringkat 1/u);
+  await expect(bars.nth(2)).toHaveAttribute("aria-label", /Peringkat 3/u);
+  const firstHeight = await bars.nth(1).evaluate((node) => node.getBoundingClientRect().height);
+  const thirdHeight = await bars.nth(2).evaluate((node) => node.getBoundingClientRect().height);
+  expect(firstHeight).toBeGreaterThan(thirdHeight);
+  await page.getByRole("button", { name: "Bulan ini (WIB)" }).click();
+  await expect(page.getByRole("button", { name: "Bulan ini (WIB)" })).toHaveAttribute("aria-pressed", "true");
+  for (const donorCount of [2, 1, 0]) {
+    count = donorCount;
+    await page.reload();
+    await expect(bars).toHaveCount(donorCount);
+    if (donorCount === 0) await expect(page.getByText("Belum ada teman ngopi di periode ini.")).toBeVisible();
+  }
+});
+
 test("donor pages show the publication notice and secure donation link on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/donatur");

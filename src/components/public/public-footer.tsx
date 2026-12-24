@@ -9,6 +9,7 @@ export function PublicFooter() {
         BAWEAN MENFESS <span aria-hidden="true">•</span> Ceritamu, Ruang Kita.
       </p>
       <nav aria-label="Navigasi footer" className="flex flex-wrap gap-x-5 gap-y-2">
+        <Link href={"/donatur" as Route} className="rounded-sm transition-colors duration-200 hover:text-bm-brand active:text-bm-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bm-brand">Teman Ngopi</Link>
         <Link href={"/tentang" as Route} className="hover:text-bm-brand">
           Tentang
         </Link>

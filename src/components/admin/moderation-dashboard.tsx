@@ -10,6 +10,7 @@ import {
 import { normalizeInstagramPublicationReference } from "@/lib/instagram-publication";
 import { InstagramGraphicEditor } from "@/components/admin/instagram-graphic-editor";
 import { SavedGraphicManager } from "@/components/admin/saved-graphic-manager";
+import { BulkModerationControls } from "@/components/admin/bulk-moderation-controls";
 
 export type Status = "PENDING" | "APPROVED" | "REJECTED" | "PUBLISHED";
 export type ModerationAction = "APPROVE" | "REJECT" | "PUBLISH" | "REMOVE_PUBLICATION";
@@ -352,6 +353,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
   const [reason, setReason] = useState("");
   const [publicationReference, setPublicationReference] = useState("");
   const [acting, setActing] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<ModerationAction>();
   const actingRef = useRef(false);
   const actionTrigger = useRef<HTMLElement | null>(null);
@@ -388,7 +390,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
       signal: controller.signal,
     })
       .then(readResponse<DashboardData>)
-      .then(setData)
+      .then((next) => { if (!controller.signal.aborted) setData(next); })
       .catch((reasonValue: unknown) => {
         if (reasonValue instanceof DOMException && reasonValue.name === "AbortError") {
           return;
@@ -451,6 +453,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
 
     void request.promise.then(
       (item) => {
+        if (request.controller.signal.aborted) return;
         storeCachedDetail(detailCache.current, item);
         if (!current) return;
         setDetail(item);
@@ -488,6 +491,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
   );
 
   function selectQueueItem(item: QueueItem) {
+    if (bulkBusy) return;
     const cached = readCachedDetail(detailCache.current, item);
     if (!cached) invalidateCachedDetail(detailCache.current, item.id);
     setActionError(undefined);
@@ -515,6 +519,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (bulkBusy) return;
     const nextSearch = search.trim();
     if (nextSearch === appliedSearch && page === 1) {
       void reload().catch(() => setError("Data belum dapat dimuat."));
@@ -700,6 +705,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
   }
 
   function changeQueueFilter(update: () => void) {
+    if (bulkBusy) return;
     setLoading(true);
     setError(undefined);
     update();
@@ -724,7 +730,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
         <SavedGraphicManager persistenceEnabled={generatedGraphicPersistenceEnabled} />
         <button
           type="button"
-          disabled={loading}
+          disabled={loading || bulkBusy}
           onClick={() => void reload().catch(() => setError("Data belum dapat dimuat."))}
           className="rounded-xl border border-bm-border bg-white px-4 py-3 text-sm font-bold text-bm-brand hover:bg-bm-admin-surface-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bm-brand"
         >
@@ -767,6 +773,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
                 Cari isi pesan
                 <input
                   value={search}
+                  disabled={bulkBusy}
                   onChange={(event) => setSearch(event.target.value)}
                   maxLength={200}
                   className="mt-1.5 h-11 w-full rounded-xl border border-bm-border px-3 text-sm font-normal text-bm-text outline-none focus:border-bm-brand focus:ring-2 focus:ring-bm-brand/15"
@@ -777,6 +784,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
                 Status
                 <select
                   value={status}
+                  disabled={bulkBusy}
                   onChange={(event) => {
                     changeQueueFilter(() => {
                       setStatus(event.target.value as Status | "");
@@ -796,6 +804,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
                 Urutan tanggal
                 <select
                   value={sort}
+                  disabled={bulkBusy}
                   onChange={(event) => {
                     changeQueueFilter(() => {
                       setSort(event.target.value as "asc" | "desc");
@@ -810,11 +819,22 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
               </label>
               <button
                 type="submit"
+                disabled={bulkBusy}
                 className="rounded-xl bg-bm-brand px-4 py-3 text-sm font-bold text-white hover:bg-bm-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bm-brand sm:col-span-2 xl:col-span-4"
               >
                 Terapkan pencarian
               </button>
             </form>
+            <BulkModerationControls status={status} pending={data?.stats.pending ?? 0} approved={data?.stats.approved ?? 0} disabled={loading || acting} onBusyChange={setBulkBusy} onCommitted={async () => {
+              detailRequest.current?.controller.abort();
+              detailCache.current.clear();
+              setSelectedId(undefined); setSelectedPreview(undefined); setDetail(undefined);
+              setPage(1);
+              const refreshedQuery = new URLSearchParams(query);
+              refreshedQuery.set("page", "1");
+              const next = await fetch(`/api/admin/moderation?${refreshedQuery}`, { cache: "no-store" }).then(readResponse<DashboardData>);
+              setData(next);
+            }} />
           </div>
 
           {error ? (
@@ -842,6 +862,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
                   <li key={item.id}>
                     <button
                       type="button"
+                      disabled={bulkBusy}
                       onClick={() => selectQueueItem(item)}
                       aria-pressed={selectedId === item.id}
                       className={`block w-full px-5 py-4 text-left transition-colors hover:bg-bm-admin-surface-soft focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-bm-brand md:px-6 ${
@@ -875,7 +896,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    disabled={page <= 1 || loading}
+                    disabled={page <= 1 || loading || bulkBusy}
                     onClick={() =>
                       changeQueueFilter(() =>
                         setPage((value) => Math.max(1, value - 1)),
@@ -887,7 +908,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
                   </button>
                   <button
                     type="button"
-                    disabled={page >= data.queue.pageCount || loading}
+                    disabled={page >= data.queue.pageCount || loading || bulkBusy}
                     onClick={() =>
                       changeQueueFilter(() => setPage((value) => value + 1))
                     }
@@ -912,7 +933,7 @@ export function ModerationDashboard({ generatedGraphicPersistenceEnabled = false
             detailSource={detailSource}
             reason={reason}
             onReasonChange={setReason}
-            onAction={requestConfirmation}
+            onAction={(action) => { if (!bulkBusy) requestConfirmation(action); }}
             onRetry={retrySelectedDetail}
             actionError={actionError}
             acting={acting}

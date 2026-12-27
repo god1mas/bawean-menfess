@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { PrismaClient, Prisma } from "@/generated/prisma/client";
 
 export type ModerationStatus = "PENDING" | "APPROVED" | "REJECTED" | "PUBLISHED";
 export type ModerationAction = "APPROVE" | "REJECT" | "PUBLISH";
@@ -33,8 +33,8 @@ export class ModerationError extends Error {
 
 type ModerationDatabase = Pick<
   PrismaClient,
-  "$queryRaw" | "$transaction" | "menfess" | "moderationLog" | "publicationRemoval"
->;
+  "$queryRaw" | "menfess" | "moderationLog" | "publicationRemoval"
+> & { $transaction: <T>(work: (tx: Prisma.TransactionClient) => Promise<T>) => Promise<T> };
 
 function isUniqueViolation(error: unknown) {
   if (!error || typeof error !== "object") return false;
@@ -215,6 +215,7 @@ export function createAdminModerationRepository(database: ModerationDatabase) {
       expectedVersion: number;
       reason?: string;
       publicationReference?: string;
+      idempotencyKey?: string;
     }) {
       if (
         input.action === "REJECT" &&
@@ -289,7 +290,7 @@ export function createAdminModerationRepository(database: ModerationDatabase) {
             VALUES (
               ${input.id}::uuid,
               ${input.actorUserId}::uuid,
-              ${randomUUID()}::uuid,
+              ${input.idempotencyKey ?? randomUUID()}::uuid,
               ${activityAction}::app_private."ModerationAction",
               ${current.status}::app_private."MenfessStatus",
               ${nextStatus}::app_private."MenfessStatus",
@@ -344,3 +345,15 @@ export function createAdminModerationRepository(database: ModerationDatabase) {
 export type AdminModerationRepository = ReturnType<
   typeof createAdminModerationRepository
 >;
+
+// Reuse the individual transition and all its side effects inside a caller's
+// transaction. Never opens a nested transaction or commits independently.
+export function moderationWithinTransaction(transaction: Prisma.TransactionClient) {
+  return createAdminModerationRepository({
+    menfess: transaction.menfess,
+    moderationLog: transaction.moderationLog,
+    publicationRemoval: transaction.publicationRemoval,
+    $queryRaw: transaction.$queryRaw.bind(transaction),
+    $transaction: async (work) => work(transaction),
+  });
+}

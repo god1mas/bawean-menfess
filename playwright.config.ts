@@ -18,6 +18,13 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
+      testIgnore: "**/admin-bulk-live.spec.ts",
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "bulk-live",
+      testMatch: "**/admin-bulk-live.spec.ts",
+      dependencies: ["chromium"],
       use: { ...devices["Desktop Chrome"] },
     },
   ],

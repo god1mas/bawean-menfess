@@ -110,9 +110,9 @@ function isLoopback(hostname: string) {
   return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(hostname);
 }
 
-function validMutationOrigin(
+export function validMutationOrigin(
   request: Request,
-  dependencies: AdminModerationApiDependencies,
+  dependencies: Pick<AdminModerationApiDependencies, "baseUrl" | "nodeEnv">,
 ) {
   const origin = request.headers.get("origin");
   const baseUrl = dependencies.baseUrl;
@@ -146,13 +146,13 @@ function validMutationOrigin(
   }
 }
 
-async function readJson(request: Request) {
+export async function readJson(request: Request, maxBytes = MAX_BODY_BYTES) {
   if (request.headers.get("content-type")?.split(";", 1)[0] !== "application/json") {
     return { kind: "unsupported" } as const;
   }
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
     return { kind: "too-large" } as const;
   }
   if (!request.body) {
@@ -168,7 +168,7 @@ async function readJson(request: Request) {
       const { done, value } = await reader.read();
       if (done) break;
       byteLength += value.byteLength;
-      if (byteLength > MAX_BODY_BYTES) {
+      if (byteLength > maxBytes) {
         await reader.cancel();
         return { kind: "too-large" } as const;
       }

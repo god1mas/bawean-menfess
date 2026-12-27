@@ -8,6 +8,7 @@ import { bootstrapFirstAdmin } from "../admin/bootstrap-core.mjs";
 const { Client } = pg;
 const containerName = `bawean-menfess-postgres-test-${process.pid}`;
 const databaseName = "bawean_d1_test";
+const bulkDatabaseName = "bawean_bulk_test";
 const bootstrapDatabaseName = "bawean_admin_bootstrap_test";
 const playwrightDatabaseName = "bawean_playwright_test";
 const runPlaywright = process.argv.includes("--playwright");
@@ -79,11 +80,12 @@ async function provision(port) {
     CREATE ROLE bawean_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT;
   `);
   await admin.query(`CREATE DATABASE ${databaseName}`);
+  await admin.query(`CREATE DATABASE ${bulkDatabaseName}`);
   await admin.query(`CREATE DATABASE ${bootstrapDatabaseName}`);
   if (runPlaywright) await admin.query(`CREATE DATABASE ${playwrightDatabaseName}`);
   await admin.end();
 
-  for (const name of [databaseName, bootstrapDatabaseName, ...(runPlaywright ? [playwrightDatabaseName] : [])]) {
+  for (const name of [databaseName, bulkDatabaseName, bootstrapDatabaseName, ...(runPlaywright ? [playwrightDatabaseName] : [])]) {
     const owner = new Client({
       host: "127.0.0.1",
       port,
@@ -111,7 +113,7 @@ async function provision(port) {
       GRANT ALL ON TABLE public._prisma_migrations
         TO anon, authenticated, service_role, bawean_app;
     `);
-    if (name === databaseName || name === playwrightDatabaseName) {
+    if (name === databaseName || name === bulkDatabaseName || name === playwrightDatabaseName) {
       const migrations = readdirSync("prisma/migrations", {
         withFileTypes: true,
       })
@@ -203,6 +205,8 @@ async function main() {
       DIRECT_URL: ownerUrl,
       DATABASE_URL: runtimeUrl,
       POSTGRES_TEST_OWNER_URL: ownerUrl,
+      BULK_TEST_OWNER_URL: `postgresql://postgres@127.0.0.1:${port}/${bulkDatabaseName}`,
+      BULK_TEST_RUNTIME_URL: `postgresql://bawean_app@127.0.0.1:${port}/${bulkDatabaseName}`,
       BOOTSTRAP_TEST_OWNER_URL: `postgresql://postgres@127.0.0.1:${port}/${bootstrapDatabaseName}`,
       BOOTSTRAP_TEST_RUNTIME_URL: `postgresql://bawean_app@127.0.0.1:${port}/${bootstrapDatabaseName}`,
       TRACKING_CODE_HMAC_KEY_V1: randomBytes(32).toString("base64url"),
